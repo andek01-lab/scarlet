@@ -1,3 +1,4 @@
+import { reviewRoutes } from "./andy/routes.js";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { matchedRoutes } from "hono/route";
@@ -407,6 +408,7 @@ export function createApp(options: ServerOptions): ScarletApp {
   api.route("/", authRoutes());
   api.route("/", projectRoutes(ctx));
   api.route("/", projectBackupRoutes(ctx));
+  api.route("/andy-review", reviewRoutes());
   api.route("/", timelineRoutes(ctx));
   api.route("/", mediaAccess.routes);
   api.route("/", watchedFolderRoutes(ctx));

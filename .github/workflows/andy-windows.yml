@@ -1,20 +1,25 @@
 name: Andy adapter on Windows
 on:
   push:
-    branches: [feature/scarlet-03-andy-adapter]
+    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04]
   pull_request:
-    paths: ['integrations/andy/**', '.github/workflows/andy-windows.yml']
+    paths: ['apps/web/src/components/transcript/**', 'apps/server/src/andy/**', 'integrations/andy/**', '.github/workflows/andy-windows.yml']
 permissions:
   contents: read
 jobs:
   adapter:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: node --test integrations/andy/adapter.test.mjs
+      - run: node --test integrations/andy/adapter.test.mjs integrations/andy/review.test.mjs
+      - run: npx --yes pnpm@12.16.1 --filter "@scarlet/web..." --filter scarlet install --frozen-lockfile --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc -p packages/timeline
+      - run: node node_modules/typescript/bin/tsc -p packages/shared
+      - run: node ../../node_modules/vitest/vitest.mjs run src/components/transcript
+        working-directory: apps/web
   regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5
