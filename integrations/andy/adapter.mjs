@@ -122,7 +122,7 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
     if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('Empty prompt');
     const job = await flow.request('', 'POST', {
       client_app: 'scarlet', capability_id: capability, priority: 'INTERACTIVE',
-      queue_timeout_seconds: 180, timeout_seconds: 210, payload: { prompt },
+      timeout_seconds: 180, queue_timeout_seconds: 210, payload: { prompt },
     });
     return validate(job, job.job_id).job_id;
   }

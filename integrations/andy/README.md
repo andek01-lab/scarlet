@@ -12,7 +12,8 @@ under the signed-in user. Never send credentials to a renderer.
   A completed job can win the race. If the connection breaks, recover by ID.
 - Concurrent identical submissions share a POST. Once accepted, use the ID.
   A transport failure before receiving an ID is ambiguous. Do not retry blindly.
-- Queue and execution budgets are 180 and 210 seconds. A generation or a new
-  recovery has a 450 second deadline. Rate limits can extend the poll interval.
+- Execution uses `timeout_seconds=180` and queueing uses `queue_timeout_seconds=210`.
+  Each generation or new recovery has a 450-second client deadline.
+  Rate limits can extend the poll interval.
 
 Run node --test integrations/andy/adapter.test.mjs without credentials.

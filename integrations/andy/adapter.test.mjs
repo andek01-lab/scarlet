@@ -27,6 +27,13 @@ function fixture(...responses) {
   return { adapter, calls, delays };
 }
 
+test('standalone submit keeps execution and queue budgets distinct', async () => {
+  const { adapter, calls } = fixture(job);
+  await adapter.submit('check timeouts');
+  assert.equal(calls[0].body.timeout_seconds, 180);
+  assert.equal(calls[0].body.queue_timeout_seconds, 210);
+});
+
 test('one submission, fixed scope, bounded adaptive polling with reset on transition', async () => {
   const { adapter, calls, delays } = fixture(job, ...Array(7).fill(job),
     { ...job, status: 'RUNNING' }, done, result);
@@ -35,7 +42,7 @@ test('one submission, fixed scope, bounded adaptive polling with reset on transi
   assert.equal((await a).text, '42');
   assert.deepEqual(calls.filter(c => c.method === 'POST'), [{ path: '', method: 'POST', body: {
     client_app: 'scarlet', capability_id: 'text.generate', priority: 'INTERACTIVE',
-    queue_timeout_seconds: 180, timeout_seconds: 210, payload: { prompt: 'question' },
+    timeout_seconds: 180, queue_timeout_seconds: 210, payload: { prompt: 'question' },
   } }]);
   assert.deepEqual(delays, [1500, 2250, 3000, 3750, 4500, 5000, 5000, 1500]);
 });
