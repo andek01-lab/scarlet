@@ -1,0 +1,26 @@
+name: Andy adapter on Windows
+on:
+  push:
+    branches: [feature/scarlet-03-andy-adapter]
+  pull_request:
+    paths: ['integrations/andy/**', '.github/workflows/andy-windows.yml']
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node --test integrations/andy/adapter.test.mjs
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: node --test .github/scripts/*.test.mjs
