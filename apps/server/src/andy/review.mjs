@@ -1,6 +1,14 @@
-import { createAndyAdapter } from './adapter.mjs';
+import { adapterFailure, createAndyAdapter } from './adapter.mjs';
 
 const kinds = ['repeat', 'restart', 'aside', 'shorten', 'highlight', 'chapter'];
+
+const invalidSuggestions = new WeakMap();
+function checkSuggestion(valid, code, pair) {
+  if (valid) return;
+  const error = new Error('Invalid suggestion');
+  invalidSuggestions.set(error, { code, pair });
+  throw error;
+}
 
 function requireValid(value) {
   if (!value) throw new Error('Invalid transcript or suggestion');
@@ -67,17 +75,44 @@ function prompt(rows) {
   ].join('\n');
 }
 
+const batchLimit = 12;
+
+// Take one of each kind per round, breaking ties in transcript order.
+function diverse(items) {
+  if (items.length <= batchLimit) return items;
+  const counts = new Map();
+  const ranked = items.map(item => {
+    const round = counts.get(item.kind) ?? 0;
+    counts.set(item.kind, round + 1);
+    return { item, round };
+  });
+  const selected = new Set(ranked.sort((a, b) => a.round - b.round)
+    .slice(0, batchLimit).map(entry => entry.item));
+  return items.filter(item => selected.has(item));
+}
+
 export function validateSuggestions(text, rows) {
-  requireValid(typeof text === 'string' && text.length <= 8192);
-  const pairs = JSON.parse(text);
-  requireValid(Array.isArray(pairs) && pairs.length <= 12);
+  return diverse(parseSuggestions(text, rows));
+}
+
+function parseSuggestions(text, rows) {
+  checkSuggestion(typeof text === 'string' && text.length <= 8192, 'text_limit');
+  let pairs;
+  try {
+    pairs = JSON.parse(text);
+  } catch {
+    // SyntaxError messages can contain fragments of the response.
+    checkSuggestion(false, 'suggestions_json');
+  }
+  checkSuggestion(Array.isArray(pairs), 'not_array');
   const seen = new Set();
-  return pairs.map(pair => {
-    requireValid(Array.isArray(pair) && pair.length === 2);
+  return pairs.map((pair, i) => {
+    checkSuggestion(Array.isArray(pair) && pair.length === 2, 'pair_shape', i + 1);
     const [kind, index] = pair;
-    requireValid(kinds.includes(kind) && Number.isInteger(index) && index >= 1 && index <= rows.length);
+    checkSuggestion(kinds.includes(kind), 'kind', i + 1);
+    checkSuggestion(Number.isInteger(index) && index >= 1 && index <= rows.length, 'index', i + 1);
     const key = kind + ':' + index;
-    requireValid(!seen.has(key));
+    checkSuggestion(!seen.has(key), 'duplicate', i + 1);
     seen.add(key);
     const row = rows[index - 1];
     const { text, start, end } = row;
@@ -86,7 +121,7 @@ export function validateSuggestions(text, rows) {
 }
 
 // Strong lexical evidence overrides a conflicting highlight on a false start or duplicate.
-function reconcile(items, rows) {
+function reconcile(items, rows, batches) {
   const normalized = rows.map(r => r.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
   const byRow = new Map();
   for (const item of items) {
@@ -94,27 +129,30 @@ function reconcile(items, rows) {
     if (!byRow.has(row)) byRow.set(row, []);
     byRow.get(row).push(suggestion);
   }
-  const output = [];
+  const output = new Map();
   let started = false;
   for (const [i, row] of rows.entries()) {
+    const current = [];
+    output.set(row, current);
     const same = other => other?.source === row.source;
     const phrase = normalized[i];
     const repeated = phrase.split(' ').length >= 3 && same(rows[i - 1]) && normalized[i - 1] === phrase;
     const restart = /[-–—…]$/u.test(row.text) && phrase && same(rows[i + 1]) &&
       normalized[i + 1].startsWith(phrase + ' ');
     if (repeated || restart) {
-      output.push({ kind: repeated ? 'repeat' : 'restart', start: row.start, end: row.end, text: row.text });
+      current.push({ kind: repeated ? 'repeat' : 'restart', start: row.start, end: row.end, text: row.text });
       continue;
     }
     const suggestions = byRow.get(row) ?? [];
     const chapter = !started || /^(?:drugi temat|kolejny temat|przejdźmy do|rozdział |następny temat)/iu.test(row.text);
     if (chapter && !suggestions.some(item => item.kind === 'chapter')) {
-      output.push({ kind: 'chapter', start: row.start, end: row.end, text: row.text });
+      current.push({ kind: 'chapter', start: row.start, end: row.end, text: row.text });
     }
     started = true;
-    output.push(...suggestions);
+    current.push(...suggestions);
   }
-  return output;
+  // Keep cross-batch context above, but cap the final preview within each batch.
+  return batches.map(batch => batch.flatMap(row => output.get(row)));
 }
 
 export function createReview(words, adapter = createAndyAdapter()) {
@@ -130,17 +168,21 @@ export function createReview(words, adapter = createAndyAdapter()) {
     size += row.text.length;
   }
 
-  const state = { status: 'running', total: batches.length, completed: 0, items: [] };
+  const state = { status: 'running', total: batches.length, completed: 0, items: [], discarded: 0, previewDiscarded: 0 };
+  const accepted = [];
   let id;
   let cancellation;
   function cancelCurrent() {
     if (id && !cancellation) cancellation = adapter.cancel(id).catch(() => null);
   }
   async function run() {
+    let stage = 'submit';
     try {
       for (const batch of batches) {
+        stage = 'submit';
         id = await adapter.submit(prompt(batch));
         if (state.status === 'cancelling') cancelCurrent();
+        stage = 'recover';
         const result = await adapter.recover(id).catch(error => {
           if (!cancellation) throw error;
           return null;
@@ -150,13 +192,41 @@ export function createReview(words, adapter = createAndyAdapter()) {
           state.status = outcome?.confirmed ? 'cancelled' : 'unconfirmed';
           return;
         }
+        stage = 'validate';
+        const valid = parseSuggestions(result.text, batch);
+        const selected = diverse(valid);
+        accepted.push(...selected);
+        const discarded = valid.length - selected.length;
+        state.discarded += discarded;
+        if (discarded) console.info('[andy-review]', JSON.stringify({
+          stage: 'select', batch: state.completed + 1, total: state.total,
+          received: valid.length, kept: selected.length, discarded,
+        }));
         id = undefined;
-        state.items.push(...validateSuggestions(result.text, batch));
         state.completed++;
       }
-      state.items = reconcile(state.items, rows);
+      stage = 'reconcile';
+      state.items = reconcile(accepted, rows, batches).flatMap((items, i) => {
+        const selected = diverse(items);
+        const discarded = items.length - selected.length;
+        state.previewDiscarded += discarded;
+        if (discarded) console.info('[andy-review]', JSON.stringify({
+          stage: 'preview', batch: i + 1, total: state.total, discarded,
+        }));
+        return selected;
+      });
       state.status = 'complete';
-    } catch {
+    } catch (error) {
+      if (state.status !== 'cancelling') {
+        const invalid = invalidSuggestions.get(error);
+        const diagnostic = {
+          stage, code: invalid?.code ?? adapterFailure(error) ?? 'unknown',
+          job: typeof id === 'string' && /^job-[a-f0-9]{16}$/.test(id) ? id : undefined,
+          batch: stage === 'reconcile' ? undefined : state.completed + 1,
+          total: state.total, pair: invalid?.pair,
+        };
+        console.warn('[andy-review]', JSON.stringify(diagnostic));
+      }
       state.status = state.status === 'cancelling' ? 'unconfirmed' : 'failed';
     }
   }

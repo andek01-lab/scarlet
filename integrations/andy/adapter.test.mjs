@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createReview } from '../../apps/server/src/andy/review.mjs';
 import { createAndyAdapter } from './adapter.mjs';
 
 const id = 'job-example';
@@ -82,5 +83,48 @@ test('confirm cancellation by GET, distinguish completion race', async () => {
     assert.equal((await cancel).confirmed, status === 'CANCELLED');
     assert.deepEqual(calls.map(c => c.method), ['GET', 'POST', 'GET', 'GET']);
     assert.equal(calls[1].path, '/' + id + '/cancel');
+  }
+});
+
+test('SUCCEEDED still requires a valid result and strict suggestion JSON, with safe diagnostics', async t => {
+  const log = t.mock.method(console, 'warn', () => {});
+  const job_id = 'job-0123456789abcdef';
+  const descriptor = { ...done, job_id };
+  const envelope = { job: descriptor, result_available: true };
+  const payload = { ...result.result, job_id };
+  const response = text => ({ ...envelope, result: { ...payload, output: { text } } });
+  for (const [value, code, pair] of [
+    [new Error('private transport'), 'result_fetch'],
+    [new Response('private response'), 'result_json'],
+    [{ ...envelope, result_available: false }, 'result_unavailable'],
+    [{ ...response('[]'), result_available: 'false' }, 'result_unavailable'],
+    [{ ...envelope, result: { ...payload, success: 'false' } }, 'result_success'],
+    [{ ...envelope, result: { ...payload, job_id: 'job-other' } }, 'result_identity'],
+    [response(null), 'result_text'],
+    [response('private response'), 'suggestions_json'],
+    [response('```json\n[]\n```'), 'suggestions_json'],
+    [response('{}'), 'not_array'],
+    [response(' '.repeat(8193)), 'text_limit'],
+    [response(JSON.stringify(Array(13).fill(['aside', 1]))), 'duplicate', 2],
+    [response('[["aside",1,2]]'), 'pair_shape', 1],
+    [response('[["private",1]]'), 'kind', 1],
+    [response('[["aside",1],["chapter",2]]'), 'index', 2],
+    [response('[["aside",1],["aside",1]]'), 'duplicate', 2],
+    [response('[["chapter",1]]'), null],
+  ]) {
+    log.mock.resetCalls();
+    const { adapter, calls } = fixture({ ...job, job_id }, descriptor, value);
+    const review = createReview([{ text: 'private transcript', start: 0, end: 1, source: 'a' }], adapter);
+    await review.done;
+    assert.deepEqual(calls.map(c => c.path), ['', '/' + job_id, '/' + job_id + '/result']);
+    assert.equal(review.state.status, code ? 'failed' : 'complete');
+    if (!code) {
+      assert.equal(log.mock.callCount(), 0);
+      continue;
+    }
+    assert.deepEqual(review.state.items, []);
+    assert.deepEqual(log.mock.calls.map(c => c.arguments), [['[andy-review]', JSON.stringify({
+      stage: code.startsWith('result_') ? 'recover' : 'validate', code, job: job_id, batch: 1, total: 1, pair,
+    })]]);
   }
 });

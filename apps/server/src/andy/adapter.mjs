@@ -35,10 +35,22 @@ function checkId(id) {
   if (typeof id !== 'string' || !/^job-[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Invalid job_id');
 }
 
+// Only locally assigned codes may reach the diagnostic log.
+const failures = new WeakMap();
+function failure(code, message) {
+  const error = new Error(message);
+  failures.set(error, code);
+  return error;
+}
+
+export function adapterFailure(error) {
+  return failures.get(error);
+}
+
 function validate(job, id) {
   checkId(id);
   if (job?.job_id !== id || job.client_id !== 'scarlet' || job.capability_id !== capability)
-    throw new Error('Unexpected job identity');
+    throw failure('job_identity', 'Unexpected job identity');
   return job;
 }
 
@@ -87,7 +99,12 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
           await response.body?.cancel();
           throw Object.assign(new Error('Andy HTTP ' + response.status), { status: response.status });
         }
-        return response.json();
+        try {
+          return await response.json();
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          throw failure('response_json', 'Invalid Andy response');
+        }
       }
     }
     async function poll(id, cancelling = false) {
@@ -100,12 +117,22 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
         if (terminal.has(job.status)) {
           if (cancelling) return { job_id: id, status: job.status, confirmed: job.status === 'CANCELLED' };
           if (!['SUCCEEDED', 'COMPLETED'].includes(job.status)) throw new Error('Andy ' + job.status);
-          const data = await request(path + '/result');
-          validate(data.job, id);
+          let data;
+          try {
+            data = await request(path + '/result');
+          } catch (error) {
+            if (adapterFailure(error) === 'response_json')
+              throw failure('result_json', 'Invalid Andy result JSON');
+            if (error instanceof Error) failures.set(error, 'result_fetch');
+            throw error;
+          }
+          validate(data?.job, id);
           const result = data.result;
-          if (!data.result_available || !result?.success || result.job_id !== id ||
-              result.capability_id !== capability || typeof result.output?.text !== 'string')
-            throw new Error('Invalid Andy result');
+          if (data.result_available !== true) throw failure('result_unavailable', 'Invalid Andy result');
+          if (result?.success !== true) throw failure('result_success', 'Invalid Andy result');
+          if (result.job_id !== id || result.capability_id !== capability)
+            throw failure('result_identity', 'Invalid Andy result');
+          if (typeof result.output?.text !== 'string') throw failure('result_text', 'Invalid Andy result');
           return { job_id: id, model: result.model_id, text: result.output.text };
         }
         if (!['PENDING', 'QUEUED', 'RUNNING'].includes(job.status)) throw new Error('Invalid Andy status');
