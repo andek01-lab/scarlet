@@ -1,3 +1,4 @@
+import { timelineDuration } from "@scarlet/timeline";
 import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AndyReview } from "./AndyReview";
 import { TranscriptionStatus } from "../media/TranscriptionAction";
@@ -480,7 +481,11 @@ export function TranscriptPane({ source, draft, displayClock, onSeek = seekPlaye
         {markUnused && <div className="transcript-search-options">{markUnused}</div>}
       </div>
       {!page.loading && !page.error && words.length > 0 && /Windows/i.test(navigator.userAgent) &&
-        <AndyReview words={words} seek={onSeek} format={time => transcriptTime(time, displayClock)} />}
+        <AndyReview target={!source && !draft && project && timeline && timeline.projectId === project.id &&
+          timeline.version === project.head ? {
+            projectId: project.id, branch: project.branch ?? "main", branchId: project.branchId,
+            version: timeline.version, duration: timelineDuration(timeline),
+          } : undefined} words={words} seek={onSeek} format={time => transcriptTime(time, displayClock)} />}
       {page.loading && <p role="status" className="transcript-state"><Spinner /> Loading transcript…</p>}
       {page.error && <p role="alert" className="transcript-state is-error">{page.error} <button className="btn-ghost" onClick={page.retry}>Retry transcript</button></p>}
       {!page.loading && !page.error && !words.length && !status.length && <p className="transcript-state">No spoken words here.</p>}
