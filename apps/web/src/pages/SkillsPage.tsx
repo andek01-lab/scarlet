@@ -1,3 +1,4 @@
+import { categoryLabel, skillDescription } from "../lib/skillLocale";
 import { SkillSyncContext, skillSyncWarnings } from "../lib/librarySync";
 import { usePopoverDismiss, useFloatingPosition } from "../lib/uiHooks";
 import { useContext, useEffect, useId, useRef, useState } from "react";
@@ -55,7 +56,7 @@ export function SkillsPage() {
   const labels = new Map(skills.map(s => [s.id, skillDisplayLabel(s)]));
   const warnings = skillSyncWarnings(useContext(SkillSyncContext), labels);
   const label = (s: Skill) => labels.get(s.id) ?? s.name;
-  const filtered = skills.filter(s => label(s).toLowerCase().includes(query) || s.name.toLowerCase().includes(query) || s.description.toLowerCase().includes(query))
+  const filtered = skills.filter(s => label(s).toLowerCase().includes(query) || s.name.toLowerCase().includes(query) || s.description.toLowerCase().includes(query) || !!skillDescription(s)?.toLowerCase().includes(query))
     .sort((a, b) => label(a).localeCompare(label(b)));
 
   const waiting = filtered.filter(s => s.conflicts?.length);
@@ -102,8 +103,8 @@ export function SkillsPage() {
       {filtered.length === 0 && <EmptyState icon="stack" title="No skills match" />}
 
       {Array.from(groups, ([category, group]) => group.length > 0 && (
-        <section key={category} aria-label={category} className="mb-7">
-          <h3 className="text-[15px] leading-tight font-semibold tracking-[-.02em] mb-2.5">{category}</h3>
+        <section key={category} aria-label={categoryLabel(category)} className="mb-7">
+          <h3 className="text-[15px] leading-tight font-semibold tracking-[-.02em] mb-2.5">{categoryLabel(category)}</h3>
           <ul className="skill-list card divide-y divide-line/60">
             {group.map((s) => (
               <li key={s.id} className="skill-row">
@@ -120,7 +121,7 @@ export function SkillsPage() {
                     <span className={`skill-row-name wrap-anywhere ${s.enabled ? "text-fg" : "text-muted"}`}>{label(s)}</span>
                     {s.source?.startsWith("change:") && <Chip tone="neutral">from an applied edit</Chip>}
                   </div>
-                  <div className="text-muted text-description leading-[1.45] line-clamp-2 wrap-anywhere">{s.description || "No description"}</div>
+                  <div className="text-muted text-description leading-[1.45] line-clamp-2 wrap-anywhere">{skillDescription(s) || "No description"}</div>
                 </Link>
                 <button
                   type="button"

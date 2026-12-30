@@ -39,3 +39,52 @@ it("localizes Andy without changing the approval command or action type", () => 
   expect(result).toContain('__scarletText("Akceptuj","Accept")');
   expect(result).toContain('invoke("andy_apply", { op: "rippleDelete" })');
 });
+
+it("keeps dynamic data verbatim and translates both sides of placeholders", () => {
+  const code = 'const hint = `Suggested message “${note.text}” Press Tab to use it or Escape to dismiss it.`; const x = <input placeholder="Describe an edit, / skills" value={file.name} />;';
+  const result = translateSource(code, "/Composer.tsx")!;
+  expect(result).toContain("Proponowana wiadomość");
+  expect(result).toContain("Naciśnij Tab");
+  expect(result).toContain("Opisz zmianę");
+  expect(result.match(/note\.text/g)).toHaveLength(1);
+  expect(result).toContain("value={file.name}");
+  expect(translateSource('const x = <p>{transcript.text}{user.message}{file.name}</p>', "/Transcript.tsx")).toBeUndefined();
+});
+
+it("localizes history and only unmodified bundled skill descriptions", async () => {
+  const old = document.documentElement.lang;
+  const { skillDescription, categoryLabel } = await import("./skillLocale");
+  const { plural, dayName, relTime } = await import("./format");
+  const skill = { name: "add-captions", source: "bundled", description: "Caption the current edit using the active style and short, readable lines." };
+  try {
+    document.documentElement.lang = "pl";
+    expect(skillDescription(skill)).toContain("Dodaj napisy");
+    expect(skillDescription({ ...skill, source: undefined })).toBe(skill.description);
+    expect(skillDescription({ ...skill, description: "Open" })).toBe("Open");
+    expect(categoryLabel("Story and pacing")).toBe("Narracja i tempo");
+    expect(categoryLabel("Custom")).toBe("Custom");
+    expect([1, 2, 12, 22].map(n => plural(n, "cut"))).toEqual(["1 cięcie", "2 cięcia", "12 cięć", "22 cięcia"]);
+    expect(dayName(new Date().toISOString())).toBe("Dzisiaj");
+    expect(relTime(new Date().toISOString())).toBe("przed chwilą");
+    document.documentElement.lang = "en";
+    expect(skillDescription(skill)).toBe(skill.description);
+    expect(plural(2, "cut")).toBe("2 cuts");
+  } finally { document.documentElement.lang = old; }
+});
+
+it("covers every literal input placeholder in the web interface", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const root = resolve(process.cwd(), "src");
+  const missing: string[] = [];
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter(f => f.endsWith(".tsx") && !f.includes(".test."));
+  expect(files.length).toBeGreaterThan(50);
+  for (const f of files) {
+    const source = readFileSync(resolve(root, f), "utf8");
+    for (const match of source.matchAll(/\bplaceholder="([^"]+)"/g)) {
+      if (!translateSource(`const view = <input ${match[0]} />`, "/Input.tsx")) missing.push(f + " " + match[1]);
+    }
+  }
+  expect(missing).toEqual([]);
+});

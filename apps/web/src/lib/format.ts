@@ -5,11 +5,46 @@ export { fileBaseName } from "./fileName";
 export const nameFieldWidth = (name: string, atLeast: number): number =>
   Math.max(name.length + .4 * (name.match(/[mwA-Z]/g)?.length ?? 0), atLeast) + 1;
 
+const polish = () => typeof document !== "undefined" && document.documentElement.lang === "pl";
+const forms: Record<string, string[]> = {
+  "day": ["dzień","dni","dni"],
+  "cut": ["cięcie","cięcia","cięć"],
+  "edit": ["zmiana","zmiany","zmian"],
+  "file": ["plik","pliki","plików"],
+  "note": ["notatka","notatki","notatek"],
+  "project": ["projekt","projekty","projektów"],
+  "video": ["film","filmy","filmów"],
+  "preview": ["podgląd","podglądy","podglądów"],
+  "model": ["model","modele","modeli"],
+  "restart": ["restart","restarty","restartów"],
+  "task": ["zadanie","zadania","zadań"],
+  "render": ["render","rendery","renderów"],
+  "run": ["uruchomienie","uruchomienia","uruchomień"],
+  "look": ["wygląd","wyglądy","wyglądów"],
+  "skill": ["umiejętność","umiejętności","umiejętności"],
+  "preference": ["preferencja","preferencje","preferencji"],
+  "change": ["zmiana","zmiany","zmian"],
+  "issue": ["problem","problemy","problemów"],
+  "rule": ["reguła","reguły","reguł"],
+  "token": ["token","tokeny","tokenów"],
+  "active request": ["aktywna prośba","aktywne prośby","aktywnych próśb"],
+  "other project": ["inny projekt","inne projekty","innych projektów"],
+  "unselected skill": ["niezaznaczona umiejętność","niezaznaczone umiejętności","niezaznaczonych umiejętności"],
+  "original file": ["oryginalny plik","oryginalne pliki","oryginalnych plików"],
+};
+
 export function relTime(iso?: string): string {
   if (!iso) return "";
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return "";
   const diff = (Date.now() - t) / 1000;
+  if (polish()) {
+    if (diff < 45) return "przed chwilą";
+    if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))} min temu`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} godz. temu`;
+    if (diff < 604800) return plural(Math.floor(diff / 86400), "day") + " temu";
+    return new Date(t).toLocaleDateString("pl-PL");
+  }
   if (diff < 45) return "just now";
   // Whole units that have passed, so the minutes never reach 60 nor the hours 24.
   if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))}m ago`;
@@ -23,6 +58,12 @@ export function relTime(iso?: string): string {
  * Without the day it goes (an older engine's storage list) only the first half is said.
  */
 export function trashedLine(deletedAt: string, purgeAt?: string): string {
+  if (polish()) {
+    const moved = "Przeniesiono do kosza " + relTime(deletedAt);
+    if (!purgeAt) return moved;
+    const days = Math.ceil((Date.parse(purgeAt) - Date.now()) / 86_400_000);
+    return moved + " · trwałe usunięcie " + (days <= 0 ? "dzisiaj" : "za " + plural(days, "day"));
+  }
   if (!purgeAt) return `Moved to Trash ${relTime(deletedAt)}`;
   const days = Math.max(0, Math.ceil((Date.parse(purgeAt) - Date.now()) / 86_400_000));
   // A project past its date waits for the next sweep: "in 0 days" reads as a mistake.
@@ -34,15 +75,16 @@ export function dayName(iso: string, now = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  if (days === 0) return polish() ? "Dzisiaj" : "Today";
+  if (days === 1) return polish() ? "Wczoraj" : "Yesterday";
+  return d.toLocaleDateString(polish() ? "pl-PL" : undefined, { month: "short", day: "numeric", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
 }
 
 /** Inline date for compact metadata ("today", "yesterday", "Nov 13", or "Nov 13, 2025"). */
 export function inlineDay(iso?: string, now = new Date()): string {
   if (!iso) return "";
   const label = dayName(iso, now);
+  if (polish()) return label.toLocaleLowerCase("pl");
   if (label === "Today") return "today";
   if (label === "Yesterday") return "yesterday";
   return label;
@@ -60,7 +102,7 @@ export function sameCalendarDay(a?: string, b?: string): boolean {
 /** The time of day, as "9:35 AM" where the clock reads that way. */
 export function clockTime(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(polish() ? "pl-PL" : undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 export function absTime(iso?: string): string {
@@ -123,11 +165,18 @@ export function tokenCount(n: number): string {
 
 /** A token count at a glance: 850 tokens, 48.2K tokens, 312K tokens, 1.2M tokens, 1.2B tokens. */
 export function tokenLabel(n: number): string {
+  if (polish()) return n < 1000 ? plural(n, "token") : tokenCount(n).replace(".", ",") + " tokenów";
   return n === 1 ? "1 token" : `${tokenCount(n)} tokens`;
 }
 
 /** Every part of a token total, for a tooltip or an accessible label. */
 export function tokenBreakdown(u: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; runs?: number }): string {
+  if (polish()) return [
+    "Wejście " + u.inputTokens.toLocaleString("pl-PL"), "wyjście " + u.outputTokens.toLocaleString("pl-PL"),
+    u.cacheReadTokens && "odczyt z pamięci " + u.cacheReadTokens.toLocaleString("pl-PL"),
+    u.cacheWriteTokens && "zapis w pamięci " + u.cacheWriteTokens.toLocaleString("pl-PL"),
+    u.runs && u.runs > 1 && plural(u.runs, "run"),
+  ].filter(Boolean).join(" · ");
   const parts = [
     `${u.inputTokens.toLocaleString()} input`,
     `${u.outputTokens.toLocaleString()} output`,
@@ -168,6 +217,10 @@ export function levelDb(db: number): string {
 }
 
 export function plural(n: number, word: string, pluralWord = `${word}s`): string {
+  if (polish() && Object.hasOwn(forms, word)) {
+    const form = new Intl.PluralRules("pl").select(n);
+    return n + " " + forms[word]![form === "one" ? 0 : form === "few" ? 1 : 2];
+  }
   return `${n} ${n === 1 ? word : pluralWord}`;
 }
 

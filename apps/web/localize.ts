@@ -18,12 +18,14 @@ export function translateSource(code: string, file: string) {
       if (ts.isJsxAttribute(p) || ts.isPropertyAssignment(p))
         return fields.test(p.name.getText(src)) || (andy && ts.isPropertyAssignment(p));
       if (ts.isJsxExpression(p)) return !ts.isJsxAttribute(p.parent) || fields.test(p.parent.name.getText(src));
+      if (ts.isTemplateSpan(p) && ts.isConditionalExpression(child)) return visible(p.parent);
       if (ts.isConditionalExpression(p) && p.condition !== child) continue;
       if (ts.isBinaryExpression(p) && p.right === child &&
           [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind)) continue;
       if (ts.isVariableDeclaration(p)) return /label|title|message|hint|error|caption|placeholder|heading|tooltip/i.test(p.name.getText(src));
       if (ts.isCallExpression(p) && file.endsWith("/ReviewRail.tsx") && p.arguments[0] === child && /^(sectionLabel|section)$/.test(p.expression.getText(src))) return true;
       if (ts.isCallExpression(p)) return /^(named|setError|setMessage|setNotice|setStatusMessage|report)$/.test(p.expression.getText(src));
+      if (ts.isReturnStatement(p) && file.endsWith("/Workspace.tsx") && ts.isTemplateExpression(node) && node.head.text === "Cut at ") return true;
       if (andy && (ts.isNewExpression(p) || ts.isReturnStatement(p))) return true;
       if (!ts.isParenthesizedExpression(p)) return false;
     }
@@ -31,19 +33,24 @@ export function translateSource(code: string, file: string) {
   }
   function visit(n: ts.Node) {
     if (ts.isTemplateExpression(n) && visible(n)) {
-      // Only replace the fixed prefix, keeping project and file names verbatim.
-      const prefix = n.head.text.trimEnd();
-      if (Object.hasOwn(catalog, prefix) && n.head.getText(src).startsWith("`" + prefix)) {
-        const plText = (catalog as Record<string, string>)[prefix]!;
-        edits.push({ start: n.head.getStart(src) + 1, end: n.head.getStart(src) + 1 + prefix.length,
-          value: "${__scarletText(" + JSON.stringify(plText) + "," + JSON.stringify(prefix) + ")}" });
+      // Edit literal ranges only. Interpolated expressions stay in place and run once.
+      for (const part of [n.head, ...n.templateSpans.map(span => span.literal)]) {
+        const key = part.text.trim().replace(/\s+/g, " ");
+        if (!key || !Object.hasOwn(catalog, key)) continue;
+        const raw = part.getText(src).slice(1, ts.isTemplateTail(part) ? -1 : -2);
+        if (raw !== part.text) continue;
+        const start = part.getStart(src) + 1 + raw.length - raw.trimStart().length;
+        const translation = (catalog as Record<string, string>)[key]!;
+        const pair = andy ? [raw.trim(), translation] : [translation, raw.trim()];
+        edits.push({ start, end: start + raw.trim().length,
+          value: "${__scarletText(" + pair.map(s => JSON.stringify(s)).join(",") + ")}" });
       }
     }
     if (ts.isJsxText(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
       const jsx = ts.isJsxText(n);
-      const key = jsx ? n.text.trim().replace(/\s+/g, " ") : n.text;
+      const key = jsx ? n.text.trim().replace(/\s+/g, " ") : n.text.replace(/\s+/g, " ");
       if (Object.hasOwn(catalog, key) && (jsx || visible(n))) {
-        const original = jsx ? key.replaceAll("&amp;", "&") : key;
+        const original = jsx ? key.replaceAll("&amp;", "&") : n.text;
         const translated = (catalog as Record<string, string>)[key]!;
         const pair = andy ? [original, translated] : [translated, original];
         const call = "__scarletText(" + pair.map(s => JSON.stringify(s)).join(",") + ")";
@@ -57,7 +64,7 @@ export function translateSource(code: string, file: string) {
   }
   visit(src);
   if (!edits.length) return;
-  for (const e of edits.reverse()) code = code.slice(0, e.start) + e.value + code.slice(e.end);
+  for (const e of edits.sort((a, b) => b.start - a.start)) code = code.slice(0, e.start) + e.value + code.slice(e.end);
   return 'import { uiText as __scarletText } from "/src/lib/language";\n' + code;
 }
 

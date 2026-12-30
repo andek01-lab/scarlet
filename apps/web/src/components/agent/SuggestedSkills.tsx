@@ -1,3 +1,4 @@
+import { skillDescription } from "../../lib/skillLocale";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { SkillCommand } from "../../stores/skills";
 import { Icon } from "../ui/primitives";
@@ -62,7 +63,7 @@ export function SuggestedSkills({ skills, totalSkills, onPick, onBrowseAll, onDi
             type="button"
             className="composer-suggestion"
             data-skill-id={skill.id}
-            title={skill.description ? `/${skill.name} — ${skill.description}` : `Try /${skill.name}`}
+            title={skill.description ? `/${skill.name} — ${skillDescription(skill)}` : `Try /${skill.name}`}
             onClick={() => onPick(skill)}
           >
             {skillDisplayLabel(skill)}

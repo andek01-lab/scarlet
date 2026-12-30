@@ -1,3 +1,4 @@
+import { skillDescription } from "../../lib/skillLocale";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { SavedLut, StyleGuideRecord } from "@scarlet/shared";
@@ -65,7 +66,7 @@ export function SkillCommandInput({ inputRef, value, skills, id, placeholder, su
 
   const skillMatches = open && mode === "skill"
     ? skills
-      .filter(s => s.name.includes(query) || s.description.toLowerCase().includes(query))
+      .filter(s => s.name.includes(query) || s.description.toLowerCase().includes(query) || !!skillDescription(s)?.toLowerCase().includes(query))
       .sort((a, b) =>
         Number(!!query && b.name === query) - Number(!!query && a.name === query) ||
         // A name that starts with what was typed comes before a favorite that only mentions it: Enter picks the one typed.
@@ -237,7 +238,7 @@ export function SkillCommandInput({ inputRef, value, skills, id, placeholder, su
                 className="composer-skill-pick"
                 onMouseDown={e => e.preventDefault()} onClick={() => chooseSkill(skill)}>
                 <span className="block truncate font-mono text-[12px]" title={`/${skill.name}`}>/{skill.name}</span>
-                {skill.description && <span className="block truncate text-muted text-[12px]" title={skill.description}>{skill.description}</span>}
+                {skill.description && <span className="block truncate text-muted text-[12px]" title={skillDescription(skill)}>{skillDescription(skill)}</span>}
               </button>
               {!skill.alias && <button type="button" tabIndex={-1}
                 className={`composer-skill-star shrink-0${skill.favorite ? " is-favorite" : ""}`}

@@ -1,3 +1,4 @@
+import { skillDescription } from "../../lib/skillLocale";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Skill, StyleGuideRecord } from "@scarlet/shared";
 import { useSkillsStore } from "../../stores/skills";
@@ -116,7 +117,7 @@ export function SkillInstructions({ value: body, onChange, readOnly, placeholder
   const hoverDescription = hover
     ? hover.kind === "style"
       ? styleGuides.find(g => g.name.toLowerCase() === hover.name.toLowerCase())?.description
-      : skills.find(s => s.name === hover.name)?.description
+      : skillDescription(skills.find(s => s.name === hover.name))
     : undefined;
 
   return <div className="skill-instructions">
