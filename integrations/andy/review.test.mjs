@@ -56,3 +56,40 @@ test('cancel before submission completes waits for confirmation and prevents the
     assert.equal(calls, 1);
   }
 });
+
+test('keeps 711 words including 28 point timestamps in order across batches', async () => {
+  const points = new Set([11, 12, 13, 134, 135, 136, 137, 171, 243, 244, 245, 246, 281, 282,
+    283, 284, 477, 478, 479, 505, 569, 570, 571, 602, 603, 617, 618, 660]);
+  const list = Array.from({ length: 711 }, (_, i) => {
+    const w = word('w' + i + (i % 16 === 10 ? '.' : ''), i * 0.6);
+    if (points.has(i)) w.end = w.start;
+    return Object.freeze(w);
+  });
+  assert.equal(list.filter(w => w.start === w.end).length, 28);
+  const rows = passages(list);
+  let offset = 0;
+  for (const row of rows) {
+    const group = list.slice(offset, offset + row.text.split(' ').length);
+    assert.equal(row.text, group.map(w => w.text).join(' '));
+    assert.equal(row.start, group[0].start);
+    assert.equal(row.end, Math.max(...group.map(w => w.end)));
+    assert.ok(row.start < row.end);
+    offset += group.length;
+  }
+  assert.equal(offset, list.length);
+  const review = createReview(list, adapter('[["highlight",2],["chapter",1]]'));
+  await review.done;
+  assert.equal(review.state.status, 'complete');
+  assert.equal(review.state.completed, 2);
+  const starts = review.state.items.map(item => item.start);
+  assert.deepEqual(starts, [...starts].sort((a, b) => a - b));
+});
+
+test('attaches point words at both ends without crossing sources or inventing time', () => {
+  const point = (text, start) => ({ ...word(text, start), end: start });
+  const next = { ...word('Next.', 5), source: 'b' };
+  assert.deepEqual(passages([point('First.', 0), word('second.', 1), point('last', 3), next]),
+    [{ text: 'First. second. last', start: 0, end: 3, source: 'a' }, next]);
+  assert.throws(() => passages([point('alone', 0), next]));
+  assert.throws(() => passages([word('ok', 0), { ...word('bad', 2), end: 1 }]));
+});

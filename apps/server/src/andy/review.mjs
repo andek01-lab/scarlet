@@ -11,15 +11,24 @@ export function passages(words) {
   requireValid(Array.isArray(words) && words.length && words.length <= 100000);
   const rows = [];
   let previous;
+  let sourceStart = 0;
+  let anchored = false;
   let count = 0;
   for (const word of words) {
     const { text, start, end, source } = word ?? {};
     requireValid(typeof text === 'string' && text.trim() && text.length <= 256 &&
       typeof source === 'string' && source.length <= 256 && source.length &&
-      Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start &&
+      Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end >= start &&
       (!previous || start >= previous.start));
-    if (!previous || source !== previous.source || start - previous.end > 1 ||
-        count >= 24 || rows.at(-1).text.length + text.length >= 4000 || /[.!?…]$/u.test(previous.text) || /[-–—]$/u.test(previous.text)) {
+    const newSource = !previous || source !== previous.source;
+    if (newSource) {
+      if (previous) finishSource();
+      sourceStart = rows.length;
+    }
+    // Keep an opening run of point words with the first timed word of this source.
+    if (newSource || (anchored && (start - previous.end > 1 ||
+        count >= 24 || rows.at(-1).text.length + text.length >= 4000 || /[.!?…]$/u.test(previous.text) || /[-–—]$/u.test(previous.text)))) {
+      anchored = false;
       rows.push({ start, end, text: text.trim(), source });
       count = 1;
     } else {
@@ -28,8 +37,19 @@ export function passages(words) {
       row.end = Math.max(row.end, end);
       count++;
     }
+    anchored ||= end > start;
     previous = word;
   }
+  // A final point-only passage belongs to the preceding passage of that source.
+  function finishSource() {
+    if (anchored) return;
+    requireValid(rows.length > sourceStart + 1);
+    const tail = rows.pop();
+    const row = rows.at(-1);
+    row.text += ' ' + tail.text;
+    row.end = Math.max(row.end, tail.end);
+  }
+  finishSource();
   return rows;
 }
 
