@@ -1,3 +1,4 @@
+import { localize } from "./localize";
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -19,7 +20,7 @@ export default defineConfig(({ command, mode }) => ({
     __SCARLET_RELEASE_CHANNEL__: JSON.stringify(releaseChannel || null),
     __SCARLET_REVISION__: JSON.stringify(revision.status === 0 ? revision.stdout.trim() : ""),
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [mode !== "test" && localize(), react(), tailwindcss()],
   server: {
     port: 5173,
     host: "127.0.0.1",

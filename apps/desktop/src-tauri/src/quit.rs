@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use crate::prompts;
 
 use crate::host::{api::Api, providers::label, types::CLI_AGENTS};
 use crate::AppState;
@@ -162,29 +162,31 @@ pub async fn confirm_if_busy(app: &AppHandle, leaving: Leaving) -> bool {
     let running_here = state.host.status().await.running.len();
     let changing_library = crate::storage::is_changing_library(&state.library);
     let updating = CLI_AGENTS.into_iter().find(|id| state.host.is_updating(id)).map(label);
-    let Some(asked) = quit_warning(&what_would_stop(said, running_here), changing_library, updating, leaving) else {
+    let work = what_would_stop(said, running_here);
+    let Some(asked) = quit_warning(&work, changing_library, updating, leaving) else {
         log::info!("{doing} at once: nothing under way");
         return true;
     };
     log::info!("asking before {doing}: {asked}");
     let (title, yes) = if leaving == Leaving::Quit { ("Quit Scarlet?", "Quit") } else { ("Restart Scarlet?", "Restart") };
+    if !prompts::english() {
+        let mut lines = Vec::new();
+        if changing_library { lines.push("Przenoszenie lub aktualizacja biblioteki".to_owned()); }
+        if let Some(name) = updating { lines.push(format!("Aktualizacja programu {name}")); }
+        if work.edits > 0 { lines.push(format!("Trwające zadania montażu · {}", work.edits)); }
+        if work.queued > 0 { lines.push(format!("Zadania w kolejce · {}", work.queued)); }
+        if work.exports > 0 { lines.push(format!("Eksporty · {}", work.exports)); }
+        if work.sends > 0 { lines.push("Przesyłanie plików na inny komputer".into()); }
+        let (title, yes) = if leaving == Leaving::Quit { ("Zamknąć Scarlet?", "Zamknij") }
+            else { ("Uruchomić Scarlet ponownie?", "Uruchom ponownie") };
+        return confirm(app, &format!("Przerwiesz następujące operacje\n\n{}", lines.join("\n")), title, yes).await;
+    }
     confirm(app, &asked, title, yes).await
 }
 
 async fn confirm(app: &AppHandle, asked: &str, title: &str, yes: &str) -> bool {
-    let dialog = app.dialog().message(asked).title(title)
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), "Cancel".into()));
-    #[cfg(windows)]
-    let dialog = match app.get_webview_window("main") {
-        Some(window) => dialog.parent(&window),
-        None => dialog,
-    };
-    let (answer, received) = tokio::sync::oneshot::channel();
-    dialog.show(move |yes| { let _ = answer.send(yes); });
-    let yes_answered = received.await.unwrap_or(false);
-    log::info!("{title} The editor chose {}", if yes_answered { yes } else { "Cancel" });
-    yes_answered
+    let Some(window) = app.get_webview_window("main") else { return false; };
+    prompts::confirm(&window, title, asked, yes).await
 }
 
 /// Close the window or quit: ask first when that would stop work, and quit at once when it wouldn't. `via` says what
@@ -202,7 +204,17 @@ pub fn ask_before_quitting(app: &AppHandle, via: &'static str) {
         let mut leave = confirm_if_busy(&app, Leaving::Quit).await;
         if leave {
             if let Err(reason) = flush_saves(&app).await {
-                leave = confirm(&app, &format!("{reason} Quit anyway?"), "Quit Scarlet?", "Quit anyway").await;
+                leave = if prompts::english() {
+                    confirm(&app, &format!("{reason} Quit anyway?"), "Quit Scarlet?", "Quit anyway").await
+                } else {
+                    let why = match reason {
+                        "You have unsaved changes." => "Masz niezapisane zmiany.",
+                        "Scarlet is still saving your changes." => "Scarlet nadal zapisuje zmiany.",
+                        "Scarlet couldn’t save your latest changes." => "Nie udało się zapisać ostatnich zmian.",
+                        _ => "Nie udało się sprawdzić, czy wszystkie zmiany zostały zapisane.",
+                    };
+                    confirm(&app, &format!("{why} Zamknąć mimo to?"), "Zamknąć Scarlet?", "Zamknij mimo to").await
+                };
             }
         }
         if leave {

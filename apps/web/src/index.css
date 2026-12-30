@@ -1073,3 +1073,29 @@ details.all-media-project > .all-media-summary:hover { background: color-mix(in 
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.ui-language { margin-bottom: 12px; }
+.studio-dialog {
+  color: var(--color-fg);
+  background: var(--color-panel);
+  border: 1px solid #3c3c3c;
+  box-shadow: 0 24px 80px #0009;
+}
+.studio-dialog::backdrop { background: rgb(0 0 0 / 68%); }
+.studio-dialog [role="alert"], .scarlet-error {
+  color: #ffb6ae;
+  background: #291d1c;
+  border: 1px solid #58332f;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.ui-language { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
+  color:var(--color-fg); padding:16px; background:var(--color-panel); border:1px solid var(--color-line); border-radius:12px; }
+.ui-language h2 { font-size:14px; font-weight:600; }
+.ui-language p { margin-top:4px; font-size:13px; color:var(--color-muted); }
+.ui-language [role="group"] { display:flex; background:var(--color-bg); padding:3px; border:1px solid var(--color-line); border-radius:9px; }
+.ui-language button { padding:6px 12px; font-size:13px; color:var(--color-muted); border-radius:6px; cursor:pointer; }
+.ui-language button:hover { color:var(--color-fg); }
+.ui-language button[aria-pressed="true"] { background:#353535; color:white; }
+.ui-language button:focus-visible { outline:2px solid var(--color-accent-soft); }
+.ui-language button:disabled { cursor:wait; }

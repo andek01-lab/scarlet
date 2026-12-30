@@ -283,7 +283,7 @@ export function StorageSettings() {
 
   return (
     <div ref={page} className="usage-stack">
-      <section className="card usage-card" aria-label="Storage">
+      <section id="storage-overview" className="card usage-card" aria-label="Storage">
         <div className="usage-band" aria-label="Storage overview">
           <div className="usage-head">
             <h3>Storage</h3>

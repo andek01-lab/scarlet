@@ -8,6 +8,9 @@ pub mod engine;
 pub mod host;
 pub mod util;
 mod andy;
+mod prompts;
+#[cfg(windows)]
+mod dark_dialog;
 mod awake;
 mod crisper;
 mod ffmpeg;
@@ -171,6 +174,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            prompts::ui_language,
             andy::andy_apply,
             commands::engine_status,
             commands::host_status,

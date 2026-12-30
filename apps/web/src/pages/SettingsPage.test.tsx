@@ -16,6 +16,9 @@ import { useUiStore } from "../stores/ui";
 import { SettingsPage } from "./SettingsPage";
 import elevenLabsWordmark from "../assets/providers/elevenlabs-wordmark.svg";
 
+// The text and search fixtures below exercise the English interface.
+vi.hoisted(() => localStorage.setItem("scarlet.uiLanguage", "en"));
+
 const linked = vi.hoisted(() => ({ available: false, view: null as LinkedDevicesView | null }));
 vi.mock("../lib/linkedDevices", async original => ({
   ...await original<typeof import("../lib/linkedDevices")>(),

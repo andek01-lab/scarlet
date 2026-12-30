@@ -43,7 +43,7 @@ export function EmptyState({ title, body, action, icon = "film" }: { title: stri
 
 export function ErrorState({ title = "Something went wrong", body, onRetry, retryLabel = "Retry" }: { title?: string; body?: string; onRetry?: () => void; retryLabel?: string }) {
   return (
-    <div role="alert" className="m-4 rounded-lg border border-bad/40 bg-bad/5 p-4">
+    <div role="alert" className="scarlet-error m-4">
       <div className="text-bad font-medium">{title}</div>
       {body && <div className="text-muted mt-1 break-words">{body}</div>}
       <div className="flex flex-wrap gap-2 mt-3">

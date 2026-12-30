@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+vi.hoisted(() => localStorage.setItem("scarlet.uiLanguage", "en"));
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -260,8 +261,8 @@ it("adds the request's tokens to its finished run line, and updates live", () =>
   // Hovering or focusing the count opens every part of it under the count; it closes again when the pointer leaves.
   act(() => (tokens as HTMLElement).focus());
   expect([...document.querySelectorAll(".tokens-tip > span")].map(row => row.textContent)).toEqual([
-    `Input${(1200).toLocaleString()}`, `Output${(3000).toLocaleString()}`, `Cache read${(44_000).toLocaleString()}`,
-    `Total${(48_200).toLocaleString()}`, `Estimated cost<${usd.format(0.01)}`]);
+    `Input${(1200).toLocaleString("en")}`, `Output${(3000).toLocaleString("en")}`, `Cache read${(44_000).toLocaleString("en")}`,
+    `Total${(48_200).toLocaleString("en")}`, `Estimated cost<${usd.format(0.01)}`]);
   act(() => (tokens as HTMLElement).blur());
   expect(document.querySelector(".tokens-tip")).toBeNull();
   expect(view.host.textContent).not.toMatch(/\$|cost/i);

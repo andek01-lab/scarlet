@@ -1,3 +1,4 @@
+import { language, uiText } from "../../lib/language";
 import { useState } from "react";
 import { clipRange, type MediaAsset, type Timeline, type TimeRange } from "@scarlet/timeline";
 import type { ThreadEdit } from "@scarlet/shared";
@@ -65,7 +66,7 @@ export function SourceLink({ open, toggle }: { open: boolean; toggle(): void }) 
 
 const capturedOn = (at: string | undefined) => {
   const date = at ? new Date(at) : undefined;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : undefined;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(language, { month: "short", day: "numeric", year: "numeric" }) : undefined;
 };
 
 /**
@@ -100,8 +101,8 @@ function SourceLine({ file, name }: { file: MediaAsset; name: string | undefined
       {opens ? <button type="button" className="simple-link edit-source-url" title="Open the page" onClick={open}>{source.url}</button>
         : <span className="edit-source-url">{source.url}</span>}
       {(on || pictured || clip || source.license) && <span className="edit-source-said">
-        {[on && `${file.kind === "audio" ? "Downloaded" : "Captured"} ${on}.`, clip ? `Taken from ${clockRange(clip.start, clip.end)}.` : pictured && region && "The lit part is what’s in the video.",
-          source.license && `License: ${source.license}.`].filter(Boolean).join(" ")}</span>}
+        {[on && `${file.kind === "audio" ? uiText("Pobrano", "Downloaded") : uiText("Przechwycono", "Captured")} ${on}.`, clip ? `${uiText("Pobrano z", "Taken from")} ${clockRange(clip.start, clip.end)}.` : pictured && region && uiText("W filmie widać podświetlony fragment.", "The lit part is what’s in the video."),
+          source.license && `${uiText("Licencja", "License")}: ${source.license}.`].filter(Boolean).join(" ")}</span>}
       {error && <span className="simple-error" role="alert">{error}</span>}
     </span>
   </div>;

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+vi.hoisted(() => localStorage.setItem("scarlet.uiLanguage", "en"));
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -4482,7 +4483,7 @@ describe("the workspace and its column of edits", () => {
 
     const { readFileSync } = await import("node:fs");
     const workspaceCss = readFileSync(`${import.meta.dirname}/simpleWorkspace.css`, "utf8");
-    expect(workspaceCss).toContain('.review-sec-body[aria-label="Working"] :is(.simple-pass-list > li > button, .simple-edit) { transition: background-color .3s ease; }');
+    expect(workspaceCss).toContain('.review-sec-body[data-section="working"] :is(.simple-pass-list > li > button, .simple-edit) { transition: background-color .3s ease; }');
   });
 
   it("keeps Working collapsed and bumps its count subtly when revisions move into Working", async () => {

@@ -1,3 +1,4 @@
+import { language } from "../../lib/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentId, isExtraProvider, modelIdLabel, providerOfModel, type UsageGroup } from "@scarlet/shared";
 import { computerChoice } from "../ui/ComputerIcon";
@@ -49,7 +50,7 @@ function shareLabel(part: number, total: number): string {
 function shortDayLabel(key: string): string {
   const [y, m, d] = key.split("-").map(Number);
   if (!y || !m || !d) return key;
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(language, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 /** Format an ISO timestamp as a clean calendar date like "Nov 1, 2026". */
@@ -57,7 +58,7 @@ function sinceDateLabel(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString(language, { month: "short", day: "numeric", year: "numeric" });
 }
 
 /** Compact single-line breakdown for a breakdown row (full exact figures stay on hover). */

@@ -1,7 +1,14 @@
+import { uiText } from "../../lib/language";
 import { CHECK_IN_KINDS, type CheckIn } from "@scarlet/shared";
 import { PreferenceSelect } from "../ui/PreferenceSelect";
 import { Icon, InlineError } from "../ui/primitives";
 import { useServerSetting } from "./useServerSetting";
+
+const kinds: Record<CheckIn, string> = {
+  less: "cięcia, które nadal brzmią źle, i potknięcia trudne do wycięcia",
+  balanced: "nieprawidłowo brzmiące cięcia, utracone szczegóły i potencjalnie celowe powtórzenia",
+  more: "nieprawidłowo brzmiące cięcia, utracone szczegóły, trudne wybory między ujęciami i powtórzenia do rozważenia",
+};
 
 const steps: { value: CheckIn; label: string }[] = [
   { value: "less", label: "Less" },
@@ -30,7 +37,7 @@ export function CheckInSettings() {
         </div>
       </div>
       {/* What Scarlet asks the editor to check at this step, and where those cuts are meanwhile. */}
-      <p className="transcription-status text-muted">Scarlet flags {CHECK_IN_KINDS[value]}. Flagged cuts are already applied and stay in Needs review until you keep them.</p>
+      <p className="transcription-status text-muted">Scarlet flags {uiText(kinds[value], CHECK_IN_KINDS[value])}. Flagged cuts are already applied and stay in Needs review until you keep them.</p>
       {error && <InlineError>{error}</InlineError>}
     </section>
   );

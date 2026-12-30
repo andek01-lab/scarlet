@@ -33,7 +33,7 @@ function capture(key: string): Origin | undefined {
 function move({ rail, key, top, neighbors }: Origin, release: () => void) {
   if (!rail.isConnected || rail.hidden || !canMove()) return;
   const row = rowFor(rail, key);
-  const work = row?.closest<HTMLElement>('.review-sec-body[aria-label="Working"]');
+  const work = row?.closest<HTMLElement>('.review-sec-body[data-section="working"]');
   if (!row || !work || work.hidden || !row.hasAttribute("data-working")) return;
   const box = row.getBoundingClientRect();
   const delta = top - box.top;
@@ -42,7 +42,7 @@ function move({ rail, key, top, neighbors }: Origin, release: () => void) {
 
   // A newly opened Working section can displace Done by several rows. Never slide
   // just part of a list through its stationary neighbors or its scroll boundary.
-  const done = rail.querySelector<HTMLElement>('.review-sec-body[aria-label="Done"]');
+  const done = rail.querySelector<HTMLElement>('.review-sec-body[data-section="done"]');
   const shifts: [HTMLElement, number][] = [];
   if (!done || done.hidden || done.scrollHeight <= done.clientHeight) {
     for (const [el, before] of neighbors) {

@@ -36,7 +36,7 @@ export function placeModelSelector(menu: HTMLElement, anchor: HTMLElement, direc
 export function moveSelectorFocus(event: KeyboardEvent<HTMLElement>, panel: HTMLElement | null, searchField: HTMLElement | null) {
   const target = event.target as HTMLElement;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    const horizGroup = target.closest('[aria-label="Providers"], [aria-label="Effort"], [aria-label="Speed"]');
+    const horizGroup = target.closest('[aria-label="Providers"], [aria-label="Dostawcy"], [aria-label="Effort"], [aria-label="Poziom rozumowania"], [aria-label="Speed"], [aria-label="Prędkość"]');
     if (!horizGroup) return;
     const selector = horizGroup.getAttribute("role") === "radiogroup" ? 'button[role="radio"]' : "button";
     const buttons = Array.from(horizGroup.querySelectorAll<HTMLButtonElement>(selector));
@@ -50,8 +50,8 @@ export function moveSelectorFocus(event: KeyboardEvent<HTMLElement>, panel: HTML
   }
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   const group = target === panel || target === searchField
-    ? panel?.querySelector('[aria-label="Models"]')
-    : target.closest('[role="radiogroup"], [aria-label="Providers"], [role="menu"]');
+    ? panel?.querySelector('[aria-label="Models"], [aria-label="Modele"]')
+    : target.closest('[role="radiogroup"], [aria-label="Providers"], [aria-label="Dostawcy"], [role="menu"]');
   const selector = group?.getAttribute("role") === "radiogroup"
     ? 'button[role="radio"]'
     : group?.getAttribute("role") === "menu"

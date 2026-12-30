@@ -490,7 +490,7 @@ export function ReviewRail({ conversations, projectId, queueHint, store, sample,
     if (resultRows.length) useUiStore.getState().dismissFirstEditResult();
     onOpen("done", true);
   };
-  const section = (name: "Working" | "Done", key: "working" | "done", count: number) => {
+  const section = (name: string, key: "working" | "done", count: number) => {
     const shown = (key === "done" ? doneOpen : open.working) && count > 0;
     return <>
       <button type="button" className={count ? "review-sec" : "review-sec is-none"} aria-expanded={shown} disabled={!count}
@@ -498,7 +498,7 @@ export function ReviewRail({ conversations, projectId, queueHint, store, sample,
         {sectionLabel(name, count, key === "working" && !shown ? workingBump : undefined)}
         <Icon name="chevron" size={10} />
       </button>
-      <div className="review-sec-body" role="group" aria-label={name} hidden={!shown}>
+      <div className="review-sec-body" data-section={key} role="group" aria-label={name} hidden={!shown}>
         {key === "done" ? doneQuestions : workingConversations}
         {renderSectionList(key)}
       </div>

@@ -3,7 +3,7 @@ use crate::{engine::EngineStatus, host::api::Api, AppState};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{State, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use crate::prompts::{confirm, english};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -60,6 +60,7 @@ impl Plan {
             || self.ops.is_empty() || !self.duration.is_finite() || self.duration <= 0.0 {
             return Err("invalid_plan");
         }
+        let en = english();
         let mut ops = Vec::new();
         let mut preview = Vec::new();
         let mut right = self.duration;
@@ -74,7 +75,7 @@ impl Plan {
                     right = start;
                     remaining -= end - start;
                     if remaining <= 1e-8 { return Err("empty"); }
-                    preview.push(format!("Wytnij {start}–{end} s ze wszystkich ścieżek"));
+                    preview.push(if en { format!("Cut {start}–{end} s from all tracks") } else { format!("Wytnij {start}–{end} s ze wszystkich ścieżek") });
                     ops.push(json!({"op":"rippleDelete","start":start,"end":end}));
                 }
                 Operation::Mark { marker: m } => {
@@ -83,24 +84,24 @@ impl Plan {
                         return Err("invalid_marker");
                     }
                     let label = match m.kind.as_str() {
-                        "note" => "Znacznik",
-                        "chapter" => "Rozdział",
+                        "note" => if en { "Marker" } else { "Znacznik" },
+                        "chapter" => if en { "Chapter" } else { "Rozdział" },
                         _ => return Err("invalid_marker"),
                     };
-                    preview.push(format!("{label} po cięciach w {} s · {}", m.time, m.text));
+                    preview.push(if en { format!("{label} after cuts at {} s · {}", m.time, m.text) } else { format!("{label} po cięciach w {} s · {}", m.time, m.text) });
                     ops.push(json!({"op":"addMarker","marker":{"id":m.id,"time":m.time,"kind":m.kind,"text":m.text,"resolved":false}}));
                 }
             }
         }
         let mut body = json!({"branch":self.branch,"fromVersion":self.from_version,
-            "description":format!("Andy AI · wybrane zmiany ({})",ops.len()), "ops":ops});
+            "description":format!("Andy AI · {} ({})", if en { "selected changes" } else { "wybrane zmiany" }, ops.len()), "ops":ops});
         if let Some(branch_id) = self.branch_id { body["branchId"] = json!(branch_id); }
         Ok(Pending {
             session,
             path: format!("/projects/{}/changes",self.project_id),
             body,
-            preview: preview.chunks(6).map(|lines| format!("Projekt {} · {}\nWersja {}\n\n{}",
-                self.project_id,self.branch,self.from_version,lines.join("\n"))).collect(),
+            preview: preview.chunks(6).map(|lines| format!("{} {} · {}\n{} {}\n\n{}",
+                if en { "Project" } else { "Projekt" },self.project_id,self.branch,if en { "Version" } else { "Wersja" },self.from_version,lines.join("\n"))).collect(),
         })
     }
 }
@@ -130,14 +131,12 @@ pub async fn andy_apply(window: WebviewWindow, state: State<'_, AppState>, plan:
     let pending = plan.prepare(state.engine.status())?;
     for (i, page) in pending.preview.iter().enumerate() {
         let last = i + 1 == pending.preview.len();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        window.dialog().message(page.clone()).parent(&window)
-            .title(format!("Andy AI · {} / {}", i+1, pending.preview.len()))
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                if last { "Zatwierdź cały plan" } else { "Dalej" }.into(), "Anuluj".into()))
-            .show(move |yes| { let _ = tx.send(yes); });
-        if !rx.await.unwrap_or(false) { return Err("cancelled".into()); }
+        let title = format!("Andy AI · {} / {}", i+1, pending.preview.len());
+        let yes = match (english(), last) {
+            (true, true) => "Approve full plan", (true, false) => "Next",
+            (false, true) => "Zatwierdź cały plan", (false, false) => "Dalej",
+        };
+        if !confirm(&window, &title, page, yes).await { return Err("cancelled".into()); }
     }
     let approved = Consent(Some(pending)).take(&state.engine.status())?;
     let session = approved.session;

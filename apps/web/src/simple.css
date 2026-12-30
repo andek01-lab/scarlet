@@ -20,7 +20,7 @@
 .simple-tools .update-trigger:is(.is-ready, .is-warn) .update-button-ring-arc { stroke: currentColor; }
 .simple-tools .btn-quiet { font-size: 12px; padding-inline: 8px; }
 /* Match the visual weight of the four 16px header tool icons (usage, model, Media, More). */
-.simple-tools button[aria-label="Project usage"] svg path { stroke-width: 1.65; }
+.simple-tools button:is([aria-label="Project usage"],[aria-label="Zużycie w projekcie"]) svg path { stroke-width: 1.65; }
 .simple-tools .simple-media svg { stroke-width: 1.55; }
 
 .simple-thread { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }

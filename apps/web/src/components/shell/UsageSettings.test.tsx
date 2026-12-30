@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+vi.hoisted(() => localStorage.setItem("scarlet.uiLanguage", "en"));
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";

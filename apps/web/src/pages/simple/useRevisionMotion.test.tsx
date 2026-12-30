@@ -12,8 +12,8 @@ function Rail({ sending }: { sending?: string }) {
   </li>;
   return <aside id="simple-review-rail">
     <div className="review-rail-foot">
-      <div className="review-sec-body" aria-label="Working" hidden={!sending}><ol>{sending && row}</ol></div>
-      <div className="review-sec-body" aria-label="Done">
+      <div className="review-sec-body" data-section="working" aria-label="Working" hidden={!sending}><ol>{sending && row}</ol></div>
+      <div className="review-sec-body" data-section="done" aria-label="Done">
         <button className="conversation-row">Previous request</button>
         <ol><li data-revision-key="other" />{!sending && row}</ol>
       </div>

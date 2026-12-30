@@ -1,3 +1,4 @@
+import { language } from "../../lib/language";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePopupState } from "../../lib/pageVisibility";
 import { createPortal } from "react-dom";
@@ -83,6 +84,9 @@ export function Tokens({ usage, className, time, details = [], quiet = false }: 
     ["Input", usage.inputTokens], ["Output", usage.outputTokens], ["Cache read", usage.cacheReadTokens],
     ["Cache write", usage.cacheWriteTokens],
   ] : [];
+  const partLabels: Record<string, string> = language === "pl" ? {
+    Input: "Wejście", Output: "Wyjście", "Cache read": "Odczyt pamięci podręcznej", "Cache write": "Zapis do pamięci podręcznej",
+  } : {};
   const shown = details.filter(([, value]) => value);
   const label = usage ? tokenLabel(usage.totalTokens) : "";
   const [count, unit] = label.split(" ");
@@ -107,8 +111,8 @@ export function Tokens({ usage, className, time, details = [], quiet = false }: 
       {usage && <>
         {shown.map(([name, value]) => <span key={name}><span>{name}</span><b>{value}</b></span>)}
         {parts.filter(([label, n]) => n || label === "Input" || label === "Output").map(([label, n]) =>
-          <span key={label}><span>{label}</span><b>{n.toLocaleString()}</b></span>)}
-        <span className="tokens-tip-total"><span>Total</span><b>{usage.totalTokens.toLocaleString()}</b></span>
+          <span key={label}><span>{partLabels[label] ?? label}</span><b>{n.toLocaleString(language)}</b></span>)}
+        <span className="tokens-tip-total"><span>Total</span><b>{usage.totalTokens.toLocaleString(language)}</b></span>
         <span title={costDescription} style={mode === "pinned" ? { pointerEvents: "auto" } : undefined}><span>Estimated cost</span><b>{cost}</b></span>
       </>}
     </span>, document.body)}</>;

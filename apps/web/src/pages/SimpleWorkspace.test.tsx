@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+vi.hoisted(() => localStorage.setItem("scarlet.uiLanguage", "en"));
 import { expectDownloadMenu } from "../../test/updateMenu";
 import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";

@@ -1,3 +1,4 @@
+import { LanguageSettings } from "../components/shell/LanguageSettings";
 import { SkillSyncContext } from "../lib/librarySync";
 import { SyncStatus } from "../components/ui/SyncStatus";
 import { setSdrPreview, useSdrPreview } from "../components/player/hdrPreview";
@@ -645,7 +646,7 @@ export function SettingsPage() {
     // that can fill the window, so the page opens there, as at a search result, unless the editor has looked one up since.
     const { changing, error, notice } = useLibraryOutcome.getState();
     const told = hash === "#usage" && (changing || error || notice) && (!target || key === drawnAt.current);
-    const sought = told ? '[aria-label="Storage"]' : target;
+    const sought = told ? "#storage-overview" : target;
     const selector = sought ?? (hash === "#import-export" || hash === "#hosts" || hash === "#parallel" ? hash : null);
     const container = page.current;
     if (!container) return;
@@ -771,6 +772,7 @@ export function SettingsPage() {
             </header>
             {tab === "general" && (
               <div className="general-settings">
+                <LanguageSettings />
                 <InterfaceZoomSettings />
                 <SettingsCards height={630}>
                   <SettingsRevision.Provider value={revision}>

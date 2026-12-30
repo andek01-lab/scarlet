@@ -1,3 +1,5 @@
+import { language, uiText } from "./lib/language";
+import { invoke } from "@tauri-apps/api/core";
 import { restoreWorkspacePreferences, saveBeforeClosing } from "./lib/workspacePreferences";
 import { restoreLastProject, restoreUpdatePlace } from "./lib/updatePlace";
 import { StrictMode, type ReactElement } from "react";
@@ -20,8 +22,9 @@ import "./workspace.css";
 const withReport = (page: ReactElement) => <>{page}<ReportProblemHost /></>;
 
 async function launch() {
+  document.documentElement.lang = language;
   const root = document.getElementById("root")!;
-  const desktopOnly = "Open Scarlet in the desktop app.";
+  const desktopOnly = uiText("Otwórz Scarlet w aplikacji komputerowej.", "Open Scarlet in the desktop app.");
   if (!isDesktop()) {
     root.textContent = desktopOnly;
     return;
@@ -40,6 +43,10 @@ async function launch() {
       view.render(desktopOnly);
       return;
     }
+    // Older desktop hosts may lack the language command. Their native prompt still decides consent.
+    await invoke("ui_language", { english: language === "en" }).catch(() => {
+      appLog("app", "language-unavailable", { language }, { level: "warn" });
+    });
     await restoreWorkspacePreferences();
     Object.assign(window, { scarletFlushSaves: saveBeforeClosing });
     document.documentElement.dataset.platform = platform;
@@ -76,12 +83,12 @@ async function launch() {
     appLog("app", "startup-failed", { name: errorName(error), error: withoutAddresses(describeUiError(error)).slice(0, 2000) }, { level: "error" });
     const view = await opening.catch(() => undefined);
     if (!view) {
-      root.textContent = "Scarlet couldn’t start. Close Scarlet and open it again.";
+      root.textContent = uiText("Nie udało się uruchomić Scarlet. Zamknij aplikację i otwórz ponownie.", "Scarlet couldn’t start. Close Scarlet and open it again.");
       return;
     }
     view.render(withReport(
       <StartupRecovery title="Scarlet couldn’t start"
-        detail={`${error instanceof Error ? error.message : String(error)}\nClose Scarlet and open it again.`} />
+        detail={`${error instanceof Error ? error.message : String(error)}\n${uiText("Zamknij Scarlet i otwórz ponownie.", "Close Scarlet and open it again.")}`} />
     ));
   }
 }

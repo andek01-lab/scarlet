@@ -29,7 +29,8 @@ beforeEach(() => {
 it("keeps the editor unloaded when a browser opens a project with a legacy launch token", async () => {
   window.history.replaceState({}, "", "/p/prj_demo#token=test-token");
   await import("./main");
-  expect(document.body.textContent).toContain("desktop app");
+  expect(document.documentElement.lang).toBe("pl");
+  expect(document.body.textContent).toContain("aplikacji komputerowej");
   expect(info).not.toHaveBeenCalled();
   expect(loadEditor).not.toHaveBeenCalled();
   expect(render).not.toHaveBeenCalled();
@@ -184,6 +185,7 @@ it("opens Add details from the screen a failed start leaves, after its report is
 });
 
 it("keeps the editor unloaded on unsupported native platforms", async () => {
+  localStorage.setItem("scarlet.uiLanguage", "en");
   Object.assign(window, { __TAURI_INTERNALS__: {} });
   info.mockResolvedValueOnce({ platform: "android" });
   await import("./main");
