@@ -408,7 +408,7 @@ export function createApp(options: ServerOptions): ScarletApp {
   api.route("/", authRoutes());
   api.route("/", projectRoutes(ctx));
   api.route("/", projectBackupRoutes(ctx));
-  api.route("/andy-review", reviewRoutes());
+  api.route("/andy-review", reviewRoutes(ctx));
   api.route("/", timelineRoutes(ctx));
   api.route("/", mediaAccess.routes);
   api.route("/", watchedFolderRoutes(ctx));

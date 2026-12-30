@@ -1,7 +1,7 @@
 name: Andy adapter on Windows
 on:
   push:
-    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04, feature/scarlet-05]
+    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04, feature/scarlet-05, feature/scarlet-06]
   pull_request:
     paths: ['apps/web/src/components/transcript/**', 'apps/server/src/andy/**', 'integrations/andy/**', '.github/workflows/andy-windows.yml']
 permissions:
@@ -17,13 +17,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-      - run: node --test integrations/andy/adapter.test.mjs integrations/andy/review.test.mjs
+      - run: node --test integrations/andy/adapter.test.mjs integrations/andy/review.test.mjs integrations/andy/vision.test.mjs
       - run: npx --yes pnpm@12.16.1 --filter "@scarlet/web..." --filter "@scarlet/server..." --filter scarlet install --frozen-lockfile --ignore-scripts
       - run: node node_modules/typescript/bin/tsc -p packages/timeline
       - run: node node_modules/typescript/bin/tsc -p packages/shared
       - run: node node_modules/typescript/bin/tsc -p packages/mcp
       - run: node node_modules/typescript/bin/tsc -p packages/render
       - run: node node_modules/typescript/bin/tsc -p apps/agent
+      - run: node scripts/gen-skills.mjs
+        working-directory: apps/server
       - run: node ../../node_modules/vitest/vitest.mjs run src/andy/andyWrite.test.ts
         working-directory: apps/server
       - run: node ../../node_modules/vitest/vitest.mjs run src/andy-review.test.ts

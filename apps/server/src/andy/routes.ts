@@ -4,9 +4,35 @@ import { bodyLimit } from "hono/body-limit";
 import type { AppEnv } from "../auth.js";
 import { createReview } from "./review.mjs";
 
-export function reviewRoutes() {
+import { join } from "node:path";
+import { z } from "zod/v3";
+import { resolveFfmpeg, resolveMediaFileAsync } from "@scarlet/render";
+import { requireProjectHeader } from "../routes/util.js";
+import type { Ctx } from "../context.js";
+import { visualReview } from "./vision.mjs";
+
+const visual = z.object({
+  projectId: z.string().min(1), query: z.string().trim().max(512),
+  words: z.array(z.object({
+    source: z.string(), text: z.string().max(1000),
+    start: z.number().finite().nonnegative(), end: z.number().finite().nonnegative(),
+    from: z.number().finite().nonnegative(), to: z.number().finite().nonnegative(),
+  })).nonempty(),
+});
+
+function startVisual(ctx: Ctx, input: unknown) {
+  const { projectId, words, query } = visual.parse(input);
+  const { id } = requireProjectHeader(ctx, projectId);
+  const root = ctx.paths.media(id);
+  const media = ctx.repos.projects.listMedia(id).filter(m => m.kind === "video").map(m => ({
+    id: m.id, name: m.name, resolve: () => resolveMediaFileAsync(root, m),
+  }));
+  return visualReview({ media, words, query, bin: resolveFfmpeg(), cache: join(ctx.paths.root, "andy-vision", encodeURIComponent(id)) });
+}
+
+export function reviewRoutes(ctx: Ctx) {
   const routes = new Hono<AppEnv>();
-  const entries = new Map<string, ReturnType<typeof createReview>>();
+  const entries = new Map<string, ReturnType<typeof createReview> | ReturnType<typeof visualReview>>();
   routes.use("*", async (c, next) => {
     if (!c.get("editor")) return c.json({ error: "Editor only" }, 403);
     c.header("Cache-Control", "no-store");
@@ -17,7 +43,7 @@ export function reviewRoutes() {
       const words: unknown = await c.req.json();
       if ([...entries.values()].some(entry => ["running", "cancelling"].includes(entry.state.status)))
         return c.json({ error: "Review already running" }, 409);
-      const review = createReview(words);
+      const review = Array.isArray(words) ? createReview(words) : startVisual(ctx, words);
       const id = randomUUID();
       entries.set(id, review);
       void review.done.then(() => {

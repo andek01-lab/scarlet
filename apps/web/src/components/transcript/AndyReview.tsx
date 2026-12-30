@@ -9,7 +9,7 @@ const labels = {
   shorten: "Do skrócenia", highlight: "Ważna wypowiedź", chapter: "Rozdział",
 };
 
-type Review = { status: string; completed: number; total: number; items: Item[] };
+type Review = { status: string; completed: number; total: number; items: (Item & { sourceOnly?: boolean })[] };
 const messages: Record<string, string> = {
   failed: "Analiza nie powiodła się. Sprawdź dostęp do Andy AI i poprawność transkrypcji.",
   cancelling: "Potwierdzanie anulowania…", cancelled: "Anulowano.",
@@ -45,7 +45,10 @@ export function AndyReview({ target, words, seek, format }: {
     };
   }, [words, key]);
 
-  async function start() {
+  const [query, setQuery] = useState("");
+  const [visual, setVisual] = useState(false);
+  async function start(vision = false) {
+    setVisual(vision);
     if (current.current || saving) return;
     locked.current = false;
     base.current = key;
@@ -56,10 +59,10 @@ export function AndyReview({ target, words, seek, format }: {
     setOpen(true);
     setReview({ status: "running", completed: 0, total: 0, items: [] });
     try {
-      const input = words.map(({ word, placements, mediaId }) => ({
-        text: word.text, start: placements[0]!.start, end: placements[0]!.end, source: mediaId,
+      const input = words.filter(w => w.placements.length).map(({ word, placements, mediaId }) => ({
+        ...(vision ? { from: word.start, to: word.end } : {}), text: word.text, start: placements[0]!.start, end: placements[0]!.end, source: mediaId,
       }));
-      const { id } = await localRequest<{ id: string }>("POST", "/andy-review/start", input);
+      const { id } = await localRequest<{ id: string }>("POST", "/andy-review/start", vision ? { projectId: target?.projectId, words: input, query } : input);
       run.id = id;
       if (current.current !== run || run.cancel) await stop(id);
       while (current.current === run) {
@@ -152,7 +155,7 @@ export function AndyReview({ target, words, seek, format }: {
   const busy = review?.status === "running" || review?.status === "cancelling";
   return <section aria-label="Andy AI" className="shrink-0 border-b border-line px-3 py-2 text-xs">
     <div className="flex items-center justify-between gap-2">
-      <button type="button" className="btn-quiet" disabled={busy || saving} onClick={start}>
+      <button type="button" className="btn-quiet" disabled={busy || saving} onClick={() => start()}>
         Andy AI · {busy ? "Analiza…" : "Zaproponuj montaż"}
       </button>
       {busy ? <button type="button" className="btn-ghost" onClick={cancel}
@@ -160,19 +163,27 @@ export function AndyReview({ target, words, seek, format }: {
         review && <button type="button" className="btn-ghost" aria-expanded={open}
           onClick={() => setOpen(!open)}>{open ? "Zwiń" : "Pokaż"}</button>}
     </div>
+    {target && !activeDevice && <div className="flex items-center gap-2 py-1">
+      <input className="min-w-0 flex-1 rounded bg-raised px-2 py-1" maxLength={512}
+        aria-label="Szukaj ujęć" placeholder="Szukaj ujęć" value={query} disabled={busy || saving}
+        onChange={e => setQuery(e.target.value)} />
+      <button type="button" className="btn-quiet" disabled={busy || saving || !words.length}
+        onClick={() => start(true)}>{query.trim() ? "Szukaj" : "Zaproponuj B-roll"}</button>
+    </div>}
     {canMove && <button type="button" className="btn-quiet" disabled={saving || busy} onClick={move}>
       {history.redo ? "Ponów" : "Cofnij"} zmiany Andy AI
     </button>}
     {result && <div role="status">{result}</div>}
     {open && review && <>
       <div role="status" className="text-muted py-1">
-        {review.status === "running" ? <>Analiza transkrypcji {review.completed} / {review.total || "…"}
+        {review.status === "running" ? <>{visual ? "Analiza ujęć" : "Analiza transkrypcji"} {review.completed} / {review.total || "…"}
           <progress className="w-full" max={review.total || 1} value={review.total ? review.completed : undefined} /></> :
           review.status === "complete" ? <>Propozycje ({review.items.length}) · Kliknij, aby przejść do nagrania.</> :
           messages[review.status]}
       </div>
       <div className="max-h-48 overflow-y-auto">
-        {review.items.map((item, index) => <div key={index}><button type="button" onClick={() => seek(item.start)}
+        {review.items.map((item, index) => item.sourceOnly ?
+          <div className="px-2 py-2" key={index}>{item.text}</div> : <div key={index}><button type="button" onClick={() => seek(item.start)}
           className="block w-full rounded px-2 py-2 text-left hover:bg-raised">
           <span className="flex justify-between gap-2 font-medium">
             {labels[item.kind]} <span className="tabular-nums text-muted">{format(item.start)} – {format(item.end)}</span>

@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const jobs = 'http://127.0.0.1:8765/api/v1/jobs';
-const capability = 'text.generate';
+const textCapability = 'text.generate';
 const terminal = new Set(['SUCCEEDED', 'COMPLETED', 'FAILED', 'TIMEOUT', 'TIMED_OUT', 'CANCELLED']);
 
 async function send(path, method, body, signal) {
@@ -47,7 +47,7 @@ export function adapterFailure(error) {
   return failures.get(error);
 }
 
-function validate(job, id) {
+function validate(job, id, capability) {
   checkId(id);
   if (job?.job_id !== id || job.client_id !== 'scarlet' || job.capability_id !== capability)
     throw failure('job_identity', 'Unexpected job identity');
@@ -61,7 +61,9 @@ function retryDelay(value, fallback) {
 }
 
 // The test transport receives no credentials. Share one adapter per backend.
-export function createAndyAdapter({ transport = send, wait = sleep, now = () => performance.now() } = {}) {
+export function createAndyAdapter({ capability = textCapability, transport = send, wait = sleep, now = () => performance.now() } = {}) {
+  if (![textCapability, 'vision.describe', 'vision.embed_image', 'vision.embed_text'].includes(capability))
+    throw new Error('Unsupported capability');
   const active = new Map();
   let cooldown = 0;
 
@@ -113,7 +115,7 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
       let delay = 1500;
       let previous;
       for (;;) {
-        const job = validate(await request(path), id);
+        const job = validate(await request(path), id, capability);
         if (terminal.has(job.status)) {
           if (cancelling) return { job_id: id, status: job.status, confirmed: job.status === 'CANCELLED' };
           if (!['SUCCEEDED', 'COMPLETED'].includes(job.status)) throw new Error('Andy ' + job.status);
@@ -126,12 +128,13 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
             if (error instanceof Error) failures.set(error, 'result_fetch');
             throw error;
           }
-          validate(data?.job, id);
+          validate(data?.job, id, capability);
           const result = data.result;
           if (data.result_available !== true) throw failure('result_unavailable', 'Invalid Andy result');
           if (result?.success !== true) throw failure('result_success', 'Invalid Andy result');
           if (result.job_id !== id || result.capability_id !== capability)
             throw failure('result_identity', 'Invalid Andy result');
+          if (capability !== textCapability) return { job_id: id, model: result.model_id, output: result.output };
           if (typeof result.output?.text !== 'string') throw failure('result_text', 'Invalid Andy result');
           return { job_id: id, model: result.model_id, text: result.output.text };
         }
@@ -146,12 +149,12 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
   }
 
   async function submit(prompt, flow) {
-    if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('Empty prompt');
+    if (capability === textCapability && (typeof prompt !== 'string' || !prompt.trim())) throw new Error('Empty prompt');
     const job = await flow.request('', 'POST', {
       client_app: 'scarlet', capability_id: capability, priority: 'INTERACTIVE',
-      timeout_seconds: 180, queue_timeout_seconds: 210, payload: { prompt },
+      timeout_seconds: 180, queue_timeout_seconds: 210, payload: capability === textCapability ? { prompt } : prompt,
     });
-    return validate(job, job.job_id).job_id;
+    return validate(job, job.job_id, capability).job_id;
   }
 
   function recover(id, flow = session()) {
@@ -160,10 +163,10 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
   }
 
   return {
-    submit: prompt => once('post:' + prompt, () => submit(prompt, session())),
+    submit: prompt => once('post:' + JSON.stringify(prompt), () => submit(prompt, session())),
     generate: prompt => once('generate:' + prompt, async () => {
       const flow = session();
-      const id = await once('post:' + prompt, () => submit(prompt, flow));
+      const id = await once('post:' + JSON.stringify(prompt), () => submit(prompt, flow));
       try {
         return await recover(id, flow);
       } catch (error) {
@@ -175,7 +178,7 @@ export function createAndyAdapter({ transport = send, wait = sleep, now = () => 
       checkId(id);
       return once('cancel:' + id, async () => {
         const flow = session();
-        const job = validate(await flow.request('/' + id), id);
+        const job = validate(await flow.request('/' + id), id, capability);
         if (!terminal.has(job.status)) await flow.request('/' + id + '/cancel', 'POST');
         return flow.poll(id, true);
       });
