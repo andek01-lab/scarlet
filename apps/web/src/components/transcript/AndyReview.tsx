@@ -126,14 +126,16 @@ export function AndyReview({ target, words, seek, format }: {
     setSaving(true);
     try {
       const response = await localRequest<{ change: { state: string; appliedVersion?: string; toVersion: string }; notApplied?: unknown }>(
-        "POST", "/projects/" + encodeURIComponent(target.projectId) + "/changes", body);
+        "POST", "/projects/" + encodeURIComponent(target.projectId) + "/changes", { ...body, autoApprove: true });
       if (!response.notApplied && response.change.state === "approved") {
         const after = response.change.appliedVersion ?? response.change.toVersion;
         remember({ origin: target, after, expected: after, redo: false });
         report("Zapisano.");
       } else report("Nie potwierdzono zmian. Sprawdź historię i ponów analizę.");
-    } catch {
-      report("Nie potwierdzono zapisu. Sprawdź historię i ponów analizę.");
+    } catch (error) {
+      report((error as { code?: string } | null)?.code === "mix_changed"
+        ? "Montaż zmienił się. Nic nie zapisano. Ponów analizę."
+        : "Nie potwierdzono zapisu. Sprawdź historię i ponów analizę.");
     } finally {
       setSaving(false);
     }

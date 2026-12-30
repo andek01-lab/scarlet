@@ -14,10 +14,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
       - run: node --test integrations/andy/adapter.test.mjs integrations/andy/review.test.mjs
-      - run: npx --yes pnpm@12.16.1 --filter "@scarlet/web..." --filter "@scarlet/mcp..." --filter scarlet install --frozen-lockfile --ignore-scripts
+      - run: npx --yes pnpm@12.16.1 --filter "@scarlet/web..." --filter "@scarlet/server..." --filter scarlet install --frozen-lockfile --ignore-scripts
       - run: node node_modules/typescript/bin/tsc -p packages/timeline
       - run: node node_modules/typescript/bin/tsc -p packages/shared
+      - run: node node_modules/typescript/bin/tsc -p packages/mcp
+      - run: node node_modules/typescript/bin/tsc -p packages/render
+      - run: node node_modules/typescript/bin/tsc -p apps/agent
+      - run: node ../../node_modules/vitest/vitest.mjs run src/andy/andyWrite.test.ts
+        working-directory: apps/server
       - run: node ../../node_modules/vitest/vitest.mjs run src/andy-review.test.ts
         working-directory: packages/mcp
       - run: node ../../node_modules/vitest/vitest.mjs run src/components/transcript src/lib/undo.test.ts

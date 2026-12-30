@@ -40,5 +40,5 @@ export function plan(target: Target, selected: Item[]): ProposeChangeRequest {
   }
   if (removed >= duration - 1e-8) throw new Error("Cięcia usunęłyby cały montaż.");
   return { branch, branchId, fromVersion: version, description: "Andy AI · wybrane zmiany (" + ops.length + ")",
-    ops, autoApprove: true };
+    ops, autoApprove: false };
 }

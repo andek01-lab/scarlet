@@ -79,7 +79,7 @@ it("only saves explicit choices once and guards undo and redo with the resulting
   await click("Zastosuj");
   expect(request).toHaveBeenCalledTimes(3);
   expect(request).toHaveBeenLastCalledWith("POST", "/projects/p/changes", expect.objectContaining({
-    fromVersion: "v1", branch: "main", ops: [{ op: "rippleDelete", start: 2, end: 3 }],
+    autoApprove: true, fromVersion: "v1", branch: "main", ops: [{ op: "rippleDelete", start: 2, end: 3 }],
   }));
   await show("v2");
   await click("Cofnij");

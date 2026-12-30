@@ -13,6 +13,7 @@ it("keeps the input intact and places markers after two cuts", () => {
   const request = ProposeChangeRequest.parse(plan(target, [
     item(7, 8, "chapter"), item(1, 2), item(3, 4, "highlight"), item(4, 6),
   ]));
+  expect(request.autoApprove).toBe(false);
   const result = applyOps(before, request.ops!);
   expect(before).toEqual(copy);
   expect(timelineDuration(result)).toBeCloseTo(7);

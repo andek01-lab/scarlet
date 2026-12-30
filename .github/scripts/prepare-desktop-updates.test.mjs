@@ -65,7 +65,7 @@ test("verifies all five signed payloads and their versions before producing the 
 });
 
 test("Ubuntu first-install instructions check the signed bytes, filename and version before apt", t => {
-  const guide = readFileSync(new URL("../../docs/development.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../../docs/development.md", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const section = guide.split("#### Verify and install Scarlet on Ubuntu")[1];
   const recipe = section.split("```bash\n")[1].split("```")[0];
   const config = JSON.parse(readFileSync(new URL("../../apps/desktop/src-tauri/tauri.stable.conf.json", import.meta.url)));
