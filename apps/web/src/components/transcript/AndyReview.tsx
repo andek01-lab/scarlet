@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { action, plan, type Item, type Target } from "./andyPlan";
 import { activeDevice, localRequest } from "../../lib/client";
@@ -125,15 +126,22 @@ export function AndyReview({ target, words, seek, format }: {
     locked.current = true;
     setSaving(true);
     try {
-      const response = await localRequest<{ change: { state: string; appliedVersion?: string; toVersion: string }; notApplied?: unknown }>(
-        "POST", "/projects/" + encodeURIComponent(target.projectId) + "/changes", { ...body, autoApprove: true });
+      const response = await invoke<{ change: { state: string; appliedVersion?: string; toVersion: string }; notApplied?: unknown }>("andy_apply", {
+        plan: { projectId: target.projectId, duration: target.duration, branch: body.branch,
+          branchId: body.branchId, fromVersion: body.fromVersion, ops: body.ops },
+      });
       if (!response.notApplied && response.change.state === "approved") {
         const after = response.change.appliedVersion ?? response.change.toVersion;
         remember({ origin: target, after, expected: after, redo: false });
         report("Zapisano.");
       } else report("Nie potwierdzono zmian. Sprawdź historię i ponów analizę.");
     } catch (error) {
-      report((error as { code?: string } | null)?.code === "mix_changed"
+      if (error === "cancelled") {
+        locked.current = false;
+        report("Anulowano. Nie zapisano zmian.");
+        return;
+      }
+      report(error === "mix_changed"
         ? "Montaż zmienił się. Nic nie zapisano. Ponów analizę."
         : "Nie potwierdzono zapisu. Sprawdź historię i ponów analizę.");
     } finally {

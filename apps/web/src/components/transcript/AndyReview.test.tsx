@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { invoke } from "@tauri-apps/api/core";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -6,6 +7,8 @@ import { localRequest } from "../../lib/client";
 import type { MappedWord } from "../../lib/transcriptMap";
 import { AndyReview } from "./AndyReview";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const native = vi.mocked(invoke);
 vi.mock("../../lib/client", () => ({ activeDevice: "", localRequest: vi.fn() }));
 const request = vi.mocked(localRequest);
 const words = [{ mediaId: "clip", word: { text: "Woda", start: 17, end: 18 },
@@ -67,9 +70,10 @@ it("only saves explicit choices once and guards undo and redo with the resulting
   request.mockResolvedValueOnce({ status: "complete", items: [
     { kind: "repeat", text: "Woda", start: 2, end: 3 },
     { kind: "chapter", text: "Las", start: 4, end: 5 },
-  ] }).mockResolvedValueOnce({ change: { state: "approved", toVersion: "v2" } })
+  ] })
     .mockResolvedValueOnce({ project: { head: "v3" } }).mockResolvedValueOnce({ project: { head: "v4" } });
   await click("Zaproponuj");
+  native.mockResolvedValueOnce({ change: { state: "approved", toVersion: "v2" } });
   await click("Odrzuć");
   await click("Zastosuj");
   expect(request).toHaveBeenCalledTimes(2);
@@ -77,10 +81,12 @@ it("only saves explicit choices once and guards undo and redo with the resulting
   expect(request).toHaveBeenCalledTimes(2);
   await click("Zastosuj");
   await click("Zastosuj");
-  expect(request).toHaveBeenCalledTimes(3);
-  expect(request).toHaveBeenLastCalledWith("POST", "/projects/p/changes", expect.objectContaining({
-    autoApprove: true, fromVersion: "v1", branch: "main", ops: [{ op: "rippleDelete", start: 2, end: 3 }],
-  }));
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(native).toHaveBeenCalledTimes(1);
+  expect(native).toHaveBeenCalledWith("andy_apply", { plan: {
+    projectId: "p", duration: 10, fromVersion: "v1", branch: "main", branchId: undefined,
+    ops: [{ op: "rippleDelete", start: 2, end: 3 }],
+  } });
   await show("v2");
   await click("Cofnij");
   expect(request).toHaveBeenLastCalledWith("POST", "/projects/p/versions/v1/restore", expect.objectContaining({ expectedHead: "v2" }));
@@ -97,4 +103,20 @@ it("discards the selection on a version change", async () => {
   await show("v2");
   expect(container.textContent).not.toContain("Zastosuj");
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("never falls back to a direct write after cancellation or an ambiguous response", async () => {
+  await show("v1");
+  request.mockResolvedValueOnce({ status: "complete", items: [{ kind: "repeat", text: "Woda", start: 2, end: 3 }] });
+  native.mockRejectedValueOnce("cancelled").mockRejectedValueOnce("network_error");
+  await click("Zaproponuj");
+  await click("Akceptuj");
+  expect(native).not.toHaveBeenCalled();
+  await click("Zastosuj");
+  expect(container.textContent).toContain("Nie zapisano zmian");
+  await click("Zastosuj");
+  await click("Zastosuj");
+  expect(native).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(container.textContent).toContain("Nie potwierdzono zapisu");
 });

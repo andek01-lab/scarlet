@@ -7,6 +7,7 @@ pub mod copies;
 pub mod engine;
 pub mod host;
 pub mod util;
+mod andy;
 mod awake;
 mod crisper;
 mod ffmpeg;
@@ -170,6 +171,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            andy::andy_apply,
             commands::engine_status,
             commands::host_status,
             commands::host_refresh_agents,
