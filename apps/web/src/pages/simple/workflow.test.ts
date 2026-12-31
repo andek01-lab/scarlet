@@ -34,3 +34,11 @@ it("prioritises pending editorial decisions over a checklist and delivery", () =
   expect(view.status.check).toBe("decision");
   expect(workflow({ ...film, working: true }, guide).status.check).toBe("busy");
 });
+
+it("tracks actual analysis progress and stops recommending work already done", () => {
+  const ai = { ...guide, ai: true };
+  expect(workflow(sources, { ...ai, analysisState: "busy" }).next).toBe("analyse");
+  expect(workflow(sources, { ...ai, analysisState: "done" }).next).toBe("edit");
+  expect(workflow(film, { ...ai, analysisState: "issue" }).next).toBe("analyse");
+  expect(workflow({ ...film, pending: 1 }, { ...ai, analysisState: "issue" }).next).toBe("check");
+});

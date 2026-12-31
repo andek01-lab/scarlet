@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useExportStatus, useExportWarning } from "../../components/review/ExportMenuItem";
 import { uiText as t } from "../../lib/language";
 import { useLocalText } from "../../lib/localChoice";
-import { stages, workflow, type Stage, type Facts, type Decision } from "./workflow";
+import { useAnalysis, type Inputs } from "./useAnalysis";
+import { actionsFor, stages, workflow, type Stage, type Facts, type Decision } from "./workflow";
 import "./production.css";
 
 const names = {
@@ -25,7 +26,7 @@ const labels = {
   film: t("Wróć do filmu", "Return to video"),
 };
 type Action = keyof typeof labels;
-type Props = Omit<Facts, "exported" | "exporting" | "interrupted"> & {
+type Props = Inputs & { pauseAnalysis: boolean } & Omit<Facts, "exported" | "exporting" | "interrupted"> & {
   scope: string; version: string; sources: string; inSource: boolean;
   onAction: (action: Action) => void;
 };
@@ -34,20 +35,23 @@ function mark(value: string | null): Decision | undefined {
   return value === "done" || value === "skip" ? value : undefined;
 }
 
-export function ProductionBar({ scope, version, sources, inSource, onAction, ...facts }: Props) {
+export function ProductionBar({ media, timeline, source, projectId, pauseAnalysis, scope, version, sources, inSource, onAction, ...facts }: Props) {
   const key = "scarlet.production.v1/" + scope;
   const [mode, setMode] = useLocalText(key + "/mode");
-  const [analysis, setAnalysis] = useLocalText(key + "/analysis/" + sources);
+  const [analysis, setAnalysis] = useLocalText(key + "/analysis/" + sources + "/" + (source?.id ?? version));
   const [finish, setFinish] = useLocalText(key + "/finish/" + version);
   const [check, setCheck] = useLocalText(key + "/check/" + version);
   const [analysisHint, setAnalysisHint] = useLocalText(key + "/analysisHint");
   const [finishHint, setFinishHint] = useLocalText(key + "/finishHint");
   const [collapsed, setCollapsed] = useLocalText(key + "/collapsed");
   const ai = mode === "ai";
+  const [vision, setVision] = useLocalText(key + "/vision");
+  const automatic = ai && !pauseAnalysis && analysisHint !== "off" && !analysis && !facts.importing;
+  const run = useAnalysis({ media, timeline, source, projectId, scope }, automatic, vision === "on");
   const output = useExportStatus();
   const interrupted = !!useExportWarning();
   const { status, next } = workflow({ ...facts, exported: !!output.file, exporting: !!output.busy, interrupted },
-    { ai, suggestAnalysis: analysisHint !== "off", suggestFinish: finishHint !== "off",
+    { ai, analysisState: run.state, suggestAnalysis: analysisHint !== "off", suggestFinish: finishHint !== "off",
       analyse: mark(analysis), finish: mark(finish), check: mark(check) });
   const [open, show] = useState<Stage | "settings" | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -73,7 +77,7 @@ export function ProductionBar({ scope, version, sources, inSource, onAction, ...
     import: t("Dodaj nagrania lub folder. W ustawieniach projektu sprawdzisz format filmu.", "Add recordings or a folder. Check the video format in project settings."),
     prepare: count + ". " + (facts.issue ? t("Sprawdź błędy w multimediach.", "Check media for errors.") :
       t("W multimediach sprawdzisz przygotowanie i transkrypcję. Gotowe pliki są dostępne od razu.", "Check preparation and transcription in Media. Ready files are available immediately.")),
-    analyse: !ready ? needMedia : ai ? t("Otwórz transkrypcję. W panelu Andy AI wybierz analizę dialogu, wyszukiwanie ujęć lub B-roll. Potrzebne są słowa transkrypcji.", "Open the transcript. In Andy AI choose dialogue analysis, shot search or B-roll. Transcript words are required.")
+    analyse: run.state ? run.message : !ready ? needMedia : ai ? t("Otwórz transkrypcję. W panelu Andy AI wybierz analizę dialogu, wyszukiwanie ujęć lub B-roll. Potrzebne są słowa transkrypcji.", "Open the transcript. In Andy AI choose dialogue analysis, shot search or B-roll. Transcript words are required.")
       : t("Przeszukaj transkrypcję lub otwórz nagranie w multimediach i dodaj notatki. Bez mowy możesz pominąć analizę.", "Search the transcript or open a source in Media to take notes. Skip analysis for silent footage."),
     edit: working ? t("Trwa praca nad zmianami. Sprawdź postęp w rozmowie.", "Edits are in progress. Check the conversation.")
       : !ready && !film ? needMedia : ai ? t("Opisz zmianę w rozmowie lub otwórz propozycje Andy AI w transkrypcji.", "Describe an edit in chat or open Andy AI suggestions in the transcript.")
@@ -87,12 +91,6 @@ export function ProductionBar({ scope, version, sources, inSource, onAction, ...
       : output.busy ? t("Sprawdź postęp w oknie eksportu.", "Check progress in the export sheet.")
       : !film ? needFilm : output.file ? t("Wyeksportowano", "Exported") + " · " + output.file :
         t("Wybierz wideo, napisy, oś czasu lub YouTube. Sprawdź jakość, rozdzielczość i zakres.", "Choose video, captions, timeline or YouTube. Check quality, resolution and range."),
-  };
-  const actions: Record<Stage, Action[]> = {
-    import: ["media", "project"], prepare: ["media", "transcript"],
-    analyse: ["transcript", "media"], edit: ai ? ["request", "transcript", "media"] : ["media", "transcript"],
-    finish: ai ? ["transitions", "request", "learnings"] : ["transitions", "project"],
-    check: pending ? ["decision", "transcript"] : ["transcript", "media"], export: ["export", "project"],
   };
   const stage = open && open !== "settings" ? open : null;
   const setMark = stage === "analyse" ? setAnalysis : stage === "finish" ? setFinish : stage === "check" ? setCheck : null;
@@ -121,12 +119,19 @@ export function ProductionBar({ scope, version, sources, inSource, onAction, ...
         <button type="button" aria-label={t("Zamknij", "Close")} onClick={close}>×</button></div>
       {stage ? <>
         <p>{detail[stage]}</p>
+        {stage === "analyse" && run.state && <div className="production-actions">
+          {run.state === "busy" && run.job && <>
+            <progress max={run.job.total || 1} value={run.job.total ? run.job.completed : undefined} />
+            <button type="button" disabled={run.job.status === "cancelling"} onClick={run.cancel}>{t("Anuluj", "Cancel")}</button>
+          </>}
+          {run.state === "issue" && <button type="button" onClick={run.retry}>{t("Ponów", "Retry")}</button>}
+        </div>}
         <div className="production-actions">
           {inSource && <button type="button" onClick={() => { close(); onAction("film"); }}>{labels.film}</button>}
-          {actions[stage].map(action => <button type="button" key={action} onClick={() => { close(); onAction(action); }}>
+          {actionsFor(stage, ai, pending).map(action => <button type="button" key={action} onClick={() => { close(); onAction(action); }}>
             {labels[action]}</button>)}
         </div>
-        {setMark && !["blocked", "decision", "busy"].includes(status[stage]) && <div className="production-actions production-mark">
+        {setMark && !(stage === "analyse" && run.state === "done") && (stage === "analyse" && ready && status.analyse === "blocked" || !["blocked", "decision", "busy"].includes(status[stage])) && <div className="production-actions production-mark">
           {status[stage] === "done" || status[stage] === "skip" ?
             <button type="button" onClick={() => setMark(null)}>{t("Otwórz ponownie", "Reopen stage")}</button> :
             <><button type="button" onClick={() => setMark("done")}>{t("Oznacz jako ukończone", "Mark complete")}</button>
@@ -136,11 +141,12 @@ export function ProductionBar({ scope, version, sources, inSource, onAction, ...
       </> : <>
         <div className="production-actions">{(["manual", "ai"] as const).map(m => <button type="button" key={m}
           aria-pressed={ai === (m === "ai")} onClick={() => setMode(m)}>{m === "ai" ? t("Asysta AI", "AI assisted") : t("Ręcznie", "Manual")}</button>)}</div>
-        <p>{t("Tryb zmienia wskazówki dla tego montażu. Nie uruchamia zadań ani nie zmienia ustawień modeli.", "Mode changes guidance for this mix. It does not start tasks or change model settings.")}</p>
-        <label><input type="checkbox" checked={analysisHint !== "off"} onChange={e => setAnalysisHint(e.target.checked ? null : "off")} />{t("Proponuj analizę przed montażem AI", "Suggest analysis before AI editing")}</label>
+        <p>{t("Asysta AI uruchamia włączone analizy w Andy po przygotowaniu transkrypcji. Zapis zmian wymaga Twojej zgody.", "AI assistance runs enabled Andy analyses when the transcript is ready. Applying edits requires your approval.")}</p>
+        <label><input type="checkbox" checked={analysisHint !== "off"} onChange={e => setAnalysisHint(e.target.checked ? null : "off")} />{t("Automatyczna analiza dialogu w trybie AI", "Automatic dialogue analysis in AI mode")}</label>
+        <label><input type="checkbox" disabled={analysisHint === "off"} checked={vision === "on"} onChange={e => setVision(e.target.checked ? "on" : null)} />{t("Po dialogu proponuj B-roll dla filmu", "Suggest B-roll after dialogue analysis for the video")}</label>
         <label><input type="checkbox" checked={finishHint !== "off"} onChange={e => setFinishHint(e.target.checked ? null : "off")} />{t("Proponuj wykończenie przed kontrolą", "Suggest finishing before review")}</label>
         <label><input type="checkbox" checked={collapsed !== "yes"} onChange={e => setCollapsed(e.target.checked ? null : "yes")} />{t("Pokaż pasek etapów", "Show stage bar")}</label>
-        <button type="button" onClick={() => { setMode(null); setAnalysisHint(null); setFinishHint(null); setCollapsed(null); }}>{t("Przywróć ustawienia domyślne", "Restore defaults")}</button>
+        <button type="button" onClick={() => { setMode(null); setVision(null); setAnalysisHint(null); setFinishHint(null); setCollapsed(null); }}>{t("Przywróć ustawienia domyślne", "Restore defaults")}</button>
       </>}
     </div>}
   </div>;

@@ -1,5 +1,7 @@
 import { timelineDuration } from "@scarlet/timeline";
 import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { activeDevice } from "../../lib/client";
+import { sourceRevision } from "./analysisJobs";
 import { AndyReview } from "./AndyReview";
 import { TranscriptionStatus } from "../media/TranscriptionAction";
 import { formatDisplayRange, formatDisplayTime, type TimelineDisplayClock } from "../../lib/timelineDisplayClock";
@@ -481,7 +483,11 @@ export function TranscriptPane({ source, draft, displayClock, onSeek = seekPlaye
         {markUnused && <div className="transcript-search-options">{markUnused}</div>}
       </div>
       {!page.loading && !page.error && words.length > 0 && /Windows/i.test(navigator.userAgent) &&
-        <AndyReview target={!source && !draft && project && timeline && timeline.projectId === project.id &&
+        <AndyReview context={project && !draft && !activeDevice && (source || timeline?.version === project.head) ? {
+          scope: JSON.stringify(["local", project.id, project.branch ?? "main"]),
+          version: source ? "source/" + source.id : timeline?.version ?? "",
+          revision: sourceRevision(source ? [source] : projectMedia),
+        } : undefined} target={!source && !draft && project && timeline && timeline.projectId === project.id &&
           timeline.version === project.head ? {
             projectId: project.id, branch: project.branch ?? "main", branchId: project.branchId,
             version: timeline.version, duration: timelineDuration(timeline),

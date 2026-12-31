@@ -41,3 +41,7 @@ Scarlet remembers the project, open tabs and their order, grid layout, open conv
 One compact row above the workspace follows Import, Preparation, Analysis, Editing, Finishing, Review and Export. The stage buttons open a temporary panel pointing to existing controls. The row can collapse to the next step and guidance settings. Keep the player, conversations, review lists and timeline in place. Hide the guide in the camera grid.
 
 Manual is the default. AI guidance changes the suggested steps and links without submitting requests or changing providers. Each mix keeps its own preferences. Analysis review follows the source selection, finishing and review follow the video version. Marking a stage complete records a personal check only. Decisions about edits remain on the existing cards.
+
+## Production workflow (December 31, 2026)
+
+Manual mode keeps the workspace available without starting Andy work. Switching to AI enables dialogue analysis on prepared speech for the current source or video. The editor can disable it or opt into subsequent B-roll analysis for the video. Analysis shows progress, cancellation, retry and cached suggestions. Stage checks never approve timeline changes. After the last call the editor approves the cut set separately. The original conversation, player, media, transcript and export controls stay in place.

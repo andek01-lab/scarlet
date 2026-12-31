@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { action, plan, type Item, type Target } from "./andyPlan";
 import { activeDevice, localRequest } from "../../lib/client";
 import type { MappedWord } from "../../lib/transcriptMap";
+import { active, reviewInput, reviewKey, startReview, stopReview, useReview } from "./analysisJobs";
 import { uiText } from "../../lib/language";
 
 const labels = {
@@ -11,15 +12,14 @@ const labels = {
   shorten: "Do skrócenia", highlight: "Ważna wypowiedź", chapter: "Rozdział",
 };
 
-type Review = { status: string; completed: number; total: number; items: (Item & { sourceOnly?: boolean; textEn?: string })[] };
 const messages: Record<string, string> = {
+  expired: uiText("Zadanie wygasło. Ponów analizę.", "Job expired. Retry analysis."),
   failed: "Analiza nie powiodła się. Sprawdź dostęp do Andy AI i poprawność transkrypcji.",
   cancelling: "Potwierdzanie anulowania…", cancelled: "Anulowano.",
   unconfirmed: "Brak potwierdzenia anulowania. Sprawdź stan zadania w Andy AI.",
 };
-const stop = (id: string) => localRequest("POST", "/andy-review/" + id + "/cancel", {});
-
-export function AndyReview({ target, words, seek, format }: {
+export function AndyReview({ target, words, seek, format, context }: {
+  context?: { scope: string; version: string; revision: string };
   target?: Target;
   words: MappedWord[]; seek(time: number): void; format(time: number): string;
 }) {
@@ -31,76 +31,43 @@ export function AndyReview({ target, words, seek, format }: {
   }>();
   const moving = useRef(false);
   const locked = useRef(false);
-  const base = useRef("");
-  const key = JSON.stringify([activeDevice, target]);
-  const [review, setReview] = useState<Review>();
-  const [open, setOpen] = useState(false);
-  const current = useRef<{ id?: string; cancel: boolean } | null>(null);
-  useEffect(() => {
-    setReview(undefined);
-    choose({});
-    report("");
-    return () => {
-      const run = current.current;
-      current.current = null;
-      if (run?.id) void stop(run.id).catch(() => {});
-    };
-  }, [words, key]);
-
   const [query, setQuery] = useState("");
-  const [visual, setVisual] = useState(false);
-  async function start(vision = false) {
-    setVisual(vision);
-    if (current.current || saving) return;
-    locked.current = false;
-    base.current = key;
+  const [choice, select] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const [session] = useState(() => crypto.randomUUID());
+  const visual = choice !== undefined;
+  const input = useMemo(() => reviewInput(words, target?.projectId, choice), [words, target?.projectId, choice]);
+  const key = useMemo(() => activeDevice ? "" : context
+    ? reviewKey(context.scope, context.version, context.revision, input)
+    : session + JSON.stringify([target, input]), [context?.scope, context?.version, context?.revision, input, session, target]);
+  const raw = useReview(key, input);
+  const review = raw && { ...raw, items: raw.items.map(item => item.kind === "broll"
+    ? { ...item, text: uiText(item.text, item.textEn ?? "") } : item) };
+  const busy = active(raw);
+  const [selectedKey, bind] = useState(key);
+  useEffect(() => {
+    bind(key);
     choose({});
     report("");
-    const run: { id?: string; cancel: boolean } = { cancel: false };
-    current.current = run;
+    locked.current = false;
+  }, [key]);
+  function start(vision = false) {
+    if (busy || saving || activeDevice) return;
+    const search = vision ? query.trim() : undefined;
+    const request = reviewInput(words, target?.projectId, search);
+    const id = context ? reviewKey(context.scope, context.version, context.revision, request)
+      : session + JSON.stringify([target, request]);
+    select(search);
     setOpen(true);
-    setReview({ status: "running", completed: 0, total: 0, items: [] });
-    try {
-      const input = words.filter(w => w.placements.length).map(({ word, placements, mediaId }) => ({
-        ...(vision ? { from: word.start, to: word.end } : {}), text: word.text, start: placements[0]!.start, end: placements[0]!.end, source: mediaId,
-      }));
-      const { id } = await localRequest<{ id: string }>("POST", "/andy-review/start", vision ? { projectId: target?.projectId, words: input, query } : input);
-      run.id = id;
-      if (current.current !== run || run.cancel) await stop(id);
-      while (current.current === run) {
-        const next = await localRequest<Review>("GET", "/andy-review/" + id);
-        if (current.current !== run) return;
-        setReview({ ...next, items: next.items.map(item => item.kind === "broll"
-          ? { ...item, text: uiText(item.text, item.textEn ?? "") } : item) });
-        if (next.status !== "running" && next.status !== "cancelling") return;
-        await new Promise(resolve => setTimeout(resolve, 1500));
-      }
-    } catch {
-      if (current.current !== run) return;
-      if (run.id) void stop(run.id).catch(() => {});
-      setReview({ status: run.id ? "unconfirmed" : "failed", completed: 0, total: 0, items: [] });
-    } finally {
-      if (current.current === run) current.current = null;
-    }
+    void startReview(id, request, true);
   }
-  function cancel() {
-    const run = current.current;
-    if (!run || run.cancel) return;
-    run.cancel = true;
-    setReview(prev => prev && { ...prev, status: "cancelling" });
-    if (run.id) void stop(run.id).catch(() => {
-      if (current.current === run) {
-        run.cancel = false;
-        setReview(prev => prev && { ...prev, status: "running" });
-      }
-    });
-  }
+  function cancel() { void stopReview(key); }
 
   const canMove = history && target && !activeDevice && history.origin.projectId === target.projectId &&
     history.origin.branch === target.branch && history.origin.branchId === target.branchId &&
     history.expected === target.version;
   async function move() {
-    if (!canMove || activeDevice || !target || !history || moving.current || saving || current.current) return;
+    if (!canMove || activeDevice || !target || !history || moving.current || saving || busy) return;
     moving.current = true;
     setSaving(true);
     try {
@@ -118,7 +85,7 @@ export function AndyReview({ target, words, seek, format }: {
   }
 
   const selected = review?.items.filter((_, i) => choices[i]) ?? [];
-  const editable = target && !activeDevice && base.current === key && review?.status === "complete";
+  const editable = target && !activeDevice && selectedKey === key && review?.status === "complete";
   async function applySelected() {
     if (!editable || !target || activeDevice || saving || locked.current || !selected.length) return;
     let body;
@@ -155,20 +122,20 @@ export function AndyReview({ target, words, seek, format }: {
     }
   }
 
-  const busy = review?.status === "running" || review?.status === "cancelling";
+
   return <section aria-label="Andy AI" className="shrink-0 border-b border-line px-3 py-2 text-xs">
     <div className="flex items-center justify-between gap-2">
-      <button type="button" className="btn-quiet" disabled={busy || saving} onClick={() => start()}>
+      <button type="button" className="btn-quiet" disabled={busy || saving || !!activeDevice} onClick={() => start()}>
         Andy AI · {busy ? "Analiza…" : "Zaproponuj montaż"}
       </button>
       {busy ? <button type="button" className="btn-ghost" onClick={cancel}
-        disabled={review.status === "cancelling"}>Anuluj</button> :
+        disabled={review?.status === "cancelling"}>Anuluj</button> :
         review && <button type="button" className="btn-ghost" aria-expanded={open}
           onClick={() => setOpen(!open)}>{open ? "Zwiń" : "Pokaż"}</button>}
     </div>
     {target && !activeDevice && <div className="flex items-center gap-2 py-1">
       <input className="min-w-0 flex-1 rounded bg-raised px-2 py-1" maxLength={512}
-        aria-label="Szukaj ujęć" placeholder="Szukaj ujęć" value={query} disabled={busy || saving}
+        aria-label="Szukaj ujęć" placeholder="Szukaj ujęć" value={query} disabled={busy || saving || !!activeDevice}
         onChange={e => setQuery(e.target.value)} />
       <button type="button" className="btn-quiet" disabled={busy || saving || !words.length}
         onClick={() => start(true)}>{query.trim() ? "Szukaj" : "Zaproponuj B-roll"}</button>

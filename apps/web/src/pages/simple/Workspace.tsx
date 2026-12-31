@@ -89,6 +89,8 @@ import { savedRewording, saveRewording, type Rewording } from "./rewordingStorag
 import { savedOpenLists, saveOpenLists } from "./openListsStorage";
 import { AppliedEditCard, CallCard, RejectedEditCard, ReplyCard, SuggestionCard, UndoError } from "./ReviewCards";
 import { useRevisionMotion } from "./useRevisionMotion";
+import { uiText as productionText } from "../../lib/language";
+import { sourceRevision } from "../../components/transcript/analysisJobs";
 import { ProductionBar } from "./ProductionBar";
 import { ReviewRail } from "./ReviewRail";
 import { guessExplicitThumbnail, guessWorkingThumbnail } from "./workingThumbnail";
@@ -483,9 +485,6 @@ export function Workspace() {
   // What the editor is on now: the change whose call or suggestion is open, or something that is no change waiting on
   // them (`other`): an applied edit's card, a clip from Media.
   const onScreen = useRef<{ other: boolean; change?: string }>({ other: false });
-  // The passes already applied, or set to go in, without the editor pressing anything: each is tried once.
-  const autoApplied = useRef(new Set<string>());
-
   // Why a call or the pass didn't go through reads with the pass; why the suggestion didn't, on its card.
   const [decideError, setDecideError] = useState("");
   const [stripError, setStripError] = useState("");
@@ -973,8 +972,7 @@ export function Workspace() {
       setListening(undefined);
       if (remainingCalls.length > 0) return void saveChoices(pass, decidedNow);
       if (revision || queuedCuts.size) return void saveChoices(pass, decidedNow);
-      if (passRunning) return void saveChoices(pass, decidedNow, true);
-      await approveReview(pass, decidedNow, false);
+      await saveChoices(pass, decidedNow, false);
       return;
     }
     // Keeping goes on down Needs review's waiting rows, closing once none remain.
@@ -992,8 +990,7 @@ export function Workspace() {
     else setListening(undefined);
     if (remainingCalls.length > 0) return void saveChoices(pass, decidedNow);
     if (revision || queuedCuts.size) return void saveChoices(pass, decidedNow);
-    if (passRunning) return void saveChoices(pass, decidedNow, true);
-    await approveReview(pass, decidedNow, !!nextRow);
+    await saveChoices(pass, decidedNow, false);
   }
   /**
    * Apply one proposal: the pass, with the editor's calls and Scarlet's picks for the rest, or the suggestion on its card.
@@ -1005,7 +1002,7 @@ export function Workspace() {
     const say = calls ? setDecideError : setStripError;
     // Without the pass's cut list nothing would be restored, so every cut would apply, skipped ones included.
     if (calls && cutReview.review === undefined) {
-      // The editor's last call is saved all the same. Once the list is in, the pass goes in by itself (`autoApply`).
+      // Keep choices while the list loads.
       if (choices) {
         void saveChoices(calls, choices);
         if (!cutReview.error) return;
@@ -1049,9 +1046,6 @@ export function Workspace() {
           if (keep) restored.push(i);
         }
       }
-      // Once applied by hand or by the last call, the pass isn't applied again by itself, nor is the part it became.
-      // One that stopped short of this, as when Scarlet began on one of its cuts meanwhile, still goes in when it can.
-      for (const id of [change.id, applied]) autoApplied.current.add(`${id}:apply`);
       const result = await approve(applied, undefined, restored);
       if (calls && result?.outcome === "sent_back") return;
       // A suggestion the video had moved on from is sent back: it is with Scarlet again, and its request says so in
@@ -1438,7 +1432,7 @@ export function Workspace() {
         state: sentBack(a.index) ? "revising" : passChoices[a.index] === undefined ? "open" : passChoices[a.index] === approves(a) ? "approved" : "skipped" };
     }),
     openCall: index => { const call = allCalls.find(a => a.index === index); if (call) listenCall(pass, call); },
-    apply: () => void (passRunning ? saveChoices(pass, choicesOf(pass), true) : approveReview(pass)),
+    apply: () => { if (!passRunning) void approveReview(pass); },
   } : undefined;
   const actions: ChatActions = {
     reviewLearning(id) { setLearnFocus(id); setPanel("learnings"); },
@@ -1472,21 +1466,10 @@ export function Workspace() {
     cutName,
     callTime: (changeId, cutIndex) => callAtTime({ changeId, cutIndex }),
   };
-  // The pass goes in once nothing is left to decide: no call waits on the editor and no cut is with Scarlet. The editor's
-  // last call does this itself; this covers a pass that gets there another way, such as a run that ends with every
-  // call made, or one that asked nothing. While Scarlet still checks, it is set to go in when it finishes. Each state is
-  // tried once: an apply that fails says why, with Retry, instead of trying again by itself.
-  const autoApply = !current.project.editingPaused && pass && passThread && pass.state === "ready" && !revision && !queuedCuts.size && !waitingCalls.length
-    // It waits for the pass's cut list, and once that fails to load, tries so the reason shows, with Retry.
-    && (cutReview.review !== undefined || !!cutReview.error) && !deciding && !decideError && !pass.error
-    && (passRunning ? !!pass.cutAssessments?.length && asks.length > 0 && !applyWhenDone(pass) : true)
-    ? `${pass.id}:${passRunning ? "schedule" : "apply"}` : undefined;
-  useEffect(() => {
-    if (!autoApply || !pass || autoApplied.current.has(autoApply)) return;
-    autoApplied.current.add(autoApply);
-    if (passRunning) void saveChoices(pass, choicesOf(pass), true);
-    else void approveReview(pass);
-  }, [autoApply]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Deciding the last call saves the choices only. Never schedule an unseen future revision.
+  const readyPass = !current.project.editingPaused && pass && passThread && pass.state === "ready" &&
+    !revision && !queuedCuts.size && !waitingCalls.length && !passRunning &&
+    cutReview.review !== undefined && !deciding && !pass.error && !unsaved[pass.id] ? pass : undefined;
   const span = (r: { start: number; end: number }) => `${clockLabel(r.start)}–${clockLabel(r.end)} · ${lengthLabel(r.end - r.start)}`;
   // Only the calls still waiting on the editor are marked, each with an amber dot. A decided call's dot goes.
   // A call's dot never shares a pill with an edit's.
@@ -4471,10 +4454,13 @@ export function Workspace() {
       expandGrid();
     }
   }, [inGrid, transcript, chosenSource, reviewingEdit, listening, suggestion, activePendingSpot, activeQuestionSpot, openReplyRow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sourcesRevision = useMemo(() => sourceRevision(media), [media]);
   const page = <>
     <main className="min-h-0 flex flex-1 flex-col" data-workspace="">
       {!inGrid && <ProductionBar scope={JSON.stringify([activeDevice || "local", current.id, activeBranch])}
-        version={head ?? ""} sources={JSON.stringify(media.map(m => m.id).sort())}
+        version={head ?? ""} sources={sourcesRevision} media={media} projectId={current.id}
+        timeline={timeline?.version === current.project.head ? timeline : null} source={source ?? undefined}
+        pauseAnalysis={!!draftVersion || !!current.project.editingPaused || covered || !!activeDevice}
         files={media.length} ready={media.filter(m => (m.status ?? "ready") === "ready").length}
         importing={importing > 0} issue={!!notImported || media.some(m => m.status === "failed")}
         film={hasCut} inSource={!!notesMode} working={!!editing || !!queued.length}
@@ -4490,6 +4476,11 @@ export function Workspace() {
             default: setPanel(action);
           }
         }} />}
+      {!inGrid && readyPass && <div className="simple-banner">
+        <button type="button" className="simple-link" onClick={() => void approveReview(readyPass)}>
+          {productionText("Zatwierdź zestaw cięć", "Approve cut set")}
+        </button>
+      </div>}
       <div {...workspaceDropProps} className="edit-workspace simple-workspace">
         <ChatRail compact={false} id="simple-chat" className="simple-rail" label="Edits and conversations"
           storageKey="scarlet.conversationsWidth"
