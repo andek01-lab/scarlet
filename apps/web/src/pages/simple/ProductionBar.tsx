@@ -131,7 +131,7 @@ export function ProductionBar({ media, timeline, source, projectId, pauseAnalysi
           {actionsFor(stage, ai, pending).map(action => <button type="button" key={action} onClick={() => { close(); onAction(action); }}>
             {labels[action]}</button>)}
         </div>
-        {setMark && !(stage === "analyse" && run.state === "done") && (stage === "analyse" && ready && status.analyse === "blocked" || !["blocked", "decision", "busy"].includes(status[stage])) && <div className="production-actions production-mark">
+        {setMark && !(stage === "analyse" && (run.state === "done" || run.state === "issue" && run.job?.status === "unconfirmed")) && (stage === "analyse" && ready && status.analyse === "blocked" || !["blocked", "decision", "busy"].includes(status[stage])) && <div className="production-actions production-mark">
           {status[stage] === "done" || status[stage] === "skip" ?
             <button type="button" onClick={() => setMark(null)}>{t("Otwórz ponownie", "Reopen stage")}</button> :
             <><button type="button" onClick={() => setMark("done")}>{t("Oznacz jako ukończone", "Mark complete")}</button>

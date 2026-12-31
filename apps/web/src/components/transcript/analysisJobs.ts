@@ -29,10 +29,43 @@ const inflight = new Map<string, Promise<void>>();
 const stopping = new Set<string>();
 const notify = () => listeners.forEach(fn => fn());
 function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+// WebView storage may lag a forced exit. Commit the receipt before polling and terminal
+// results before advertising completion. Only hashes, job state and suggestions are stored.
+let database: Promise<IDBDatabase> | undefined;
+function store() {
+  if (!database) {
+    database = new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("scarlet-workflow", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("reviews");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+  }
+  return database;
+}
+async function journal(key: string, value?: Snapshot): Promise<Snapshot | undefined> {
+  const db = await store();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("reviews", value ? "readwrite" : "readonly", { durability: "strict" });
+    const records = tx.objectStore("reviews");
+    const request = value ? records.put(value, key) : records.get(key);
+    tx.oncomplete = () => resolve(value ?? request.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+const durable = (key: string) => key.startsWith(prefix) && typeof indexedDB !== "undefined" && !!indexedDB.open;
+async function restore(key: string) {
+  const previous = memory.get(key);
+  const saved = await journal(key).catch(() => undefined);
+  if (saved && previous === memory.get(key) && saved.status && Array.isArray(saved.items)) {
+    memory.set(key, saved);
+    notify();
+  }
+}
 function read(key: string): Snapshot | undefined {
   if (!key) return;
   if (memory.has(key)) return memory.get(key);
-  if (!key.startsWith(prefix)) return;
+  if (!key.startsWith(prefix) || durable(key)) return;
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if (saved && typeof saved.status === "string" && Array.isArray(saved.items)) {
@@ -41,7 +74,16 @@ function read(key: string): Snapshot | undefined {
     }
   } catch { /* Storage can be disabled. */ }
 }
-function write(key: string, state: Snapshot) {
+async function write(key: string, state: Snapshot) {
+  if (durable(key)) {
+    // Progress is advisory. A completed result is visible only after its transaction.
+    const save = journal(key, state).catch(() => { database = undefined; });
+    if (!active(state)) await save;
+    memory.set(key, state);
+    notify();
+    await save;
+    return;
+  }
   memory.set(key, state);
   if (key.startsWith(prefix)) {
     try { localStorage.setItem(key, JSON.stringify(state)); }
@@ -73,7 +115,8 @@ export async function stopReview(key: string) {
 }
 async function run(key: string, input: Input, retry: boolean) {
   if (activeDevice) return;
-  if (key.startsWith(prefix)) {
+  if (durable(key)) await restore(key);
+  else if (key.startsWith(prefix)) {
     try {
       const current = localStorage.getItem(key);
       if (current && !memory.has(key)) read(key);
@@ -86,30 +129,33 @@ async function run(key: string, input: Input, retry: boolean) {
   if (old && ["failed", "cancelled", "expired"].includes(old.status)) id = undefined;
   // A lost submission receipt can mean that the worker already accepted the job.
   if (!id && old && (active(old) || (old.status === "unconfirmed" && !retry))) {
-    write(key, { ...blank, status: "unconfirmed" });
+    await write(key, { ...blank, status: "unconfirmed" });
     return;
   }
   try {
+    if (id && old?.status === "cancelling") await cancel(id);
     if (!id) {
-      write(key, { ...blank, status: "running" });
+      if (durable(key)) await write(key, { ...blank, status: "running" });
+      else void write(key, { ...blank, status: "running" });
       const receipt = await localRequest<{ id: string }>("POST", "/andy-review/start", input);
       if (!receipt.id) throw new Error("Missing receipt");
       id = receipt.id;
       const abort = stopping.has(key) || read(key)?.status === "cancelling";
-      write(key, { ...blank, id, status: abort ? "cancelling" : "running" });
+      if (durable(key)) await write(key, { ...blank, id, status: abort ? "cancelling" : "running" });
+      else void write(key, { ...blank, id, status: abort ? "cancelling" : "running" });
       if (abort) await cancel(id);
     }
     for (;;) {
       const result = await localRequest<Review>("GET", path(id));
       const status = stopping.has(key) && result.status === "running" ? "cancelling" : result.status;
-      write(key, { ...blank, ...result, status, id });
+      await write(key, { ...blank, ...result, status, id });
       if (!active(result)) return;
       await new Promise(resolve => setTimeout(resolve, 1500));
     }
   } catch (e) {
     const code = (e as { status?: number })?.status;
     const status = id && code === 404 ? "expired" : !id && code && code >= 400 && code < 500 ? "failed" : "unconfirmed";
-    write(key, { ...blank, id, status });
+    await write(key, { ...blank, id, status });
   } finally { stopping.delete(key); }
 }
 export function startReview(key: string, input: Input, retry = false) {
@@ -126,6 +172,7 @@ export function startReview(key: string, input: Input, retry = false) {
 export function useReview(key: string, input: Input) {
   const state = useSyncExternalStore(subscribe, () => read(key));
   useEffect(() => {
+    if (durable(key) && !state && !inflight.has(key)) void restore(key);
     if (key && active(state)) void startReview(key, input);
   }, [key, state, input]);
   return state;

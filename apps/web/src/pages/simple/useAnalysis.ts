@@ -54,7 +54,7 @@ export function useAnalysis({ media, timeline, source, projectId, scope }: Input
     job?.status === "expired" ? t("Zadanie wygasło.", "Job expired.") :
     state === "issue" ? t("Analiza nie powiodła się. Sprawdź dostęp do Andy.", "Analysis failed. Check access to Andy.") :
     name + " · " + (job?.completed ?? 0) + " / " + (job?.total || "…");
-  return { state, message, job, second, dialogue, shots,
+  return { state, message, job,
     cancel: () => void stopReview(plan.key),
     retry: () => page.error ? page.retry() : void startReview(plan.key, plan.input, true) };
 }
