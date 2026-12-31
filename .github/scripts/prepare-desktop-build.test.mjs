@@ -32,7 +32,7 @@ function fixture(t) {
 
 test("installer steps cover each local prebuild command before skipping it", () => {
   assert.deepEqual(config.build.beforeBuildCommand.split(" && "), [
-    "node scripts/build-whisper.mjs", "node scripts/build-net.mjs",
+    "node scripts/build-whisper.mjs --require-gpu", "node scripts/build-net.mjs",
     "node scripts/build-speaker-gpu.mjs", "node scripts/stage-elevenlabs-cli.mjs",
     "pnpm --filter @scarlet/web build",
   ]);
