@@ -26,7 +26,7 @@ export function translateSource(code: string, file: string) {
         if (fields.test(key) || sentence && /^(error|notice|failed|warning)$/.test(key)) return true;
         if (moduleName === "RunBundle" && /^(audio|models|segmenting|identifying|grouping|matching)$/.test(key)) return true;
         if (moduleName === "SendProgress" && key === "tip") return true;
-        if (moduleName === "Conversations" && key === "status") return true;
+        if ((moduleName === "Conversations" || moduleName === "TaskModelPicker") && key === "status") return true;
         if (andy) return /^(repeat|restart|aside|shorten|chapter|highlight|failed|cancelling|cancelled|unconfirmed)$/.test(key);
         if (moduleName === "undo") return /^(doing|done|failed)$/.test(key);
         if (moduleName === "taskRun") return /^(verb|doing)$/.test(key);
@@ -42,8 +42,12 @@ export function translateSource(code: string, file: string) {
       if (ts.isReturnStatement(p) && moduleName === "ExportVideo" && (ts.isArrayLiteralExpression(child) || ts.isConditionalExpression(child))) return true;
       if (ts.isBindingElement(p)) return p.initializer === child && p.name.getText(src) === "playLabel";
       if ((ts.isReturnStatement(p) || ts.isArrowFunction(p)) && displayReturns) return true;
+      if (ts.isReturnStatement(p) && /^(ProjectTabs|ProjectInfoPill|VideoFoldersSettings|deviceScope)$/.test(moduleName)) return true;
+      if (moduleName === "librarySync" && ts.isReturnStatement(p)) return ts.isTemplateExpression(node);
+      if (moduleName === "threads" && ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.PlusToken && p.left === child) continue;
+      if (ts.isReturnStatement(p) && moduleName === "Composer" && ts.isStringLiteral(node) && node.text === "Whole video") return true;
       if (ts.isReturnStatement(p) && moduleName === "createdMixes")
-        return ts.isTemplateExpression(node) && node.head.text.startsWith("Created ");
+        return ts.isStringLiteral(node) && node.text === "Main" || ts.isTemplateExpression(node) && node.head.text.startsWith("Created ");
       if (ts.isReturnStatement(p) && moduleName === "useWorkspaceQueue")
         return ts.isTemplateExpression(node) || ts.isStringLiteral(node) && /^(?:[A-Z]|, |final review)/.test(node.text);
       if (ts.isJsxExpression(p)) return !ts.isJsxAttribute(p.parent) || fields.test(p.parent.name.getText(src));
@@ -60,10 +64,15 @@ export function translateSource(code: string, file: string) {
           || (moduleName === "ProjectCard" && /^(step|reused)$/.test(key))
           || (moduleName === "Workspace" && key === "status")
           || /^(tip|transport|zoomShown|NOT_EXPORTED|NOTHING_CHANGED|TRANSCRIPT_WAIT|TIDYING)$/.test(key)
+          || (moduleName === "threads" && /^(at|kept)$/.test(key))
+          || (moduleName === "LinkedDevicesSettings" && key === "accountStatus")
+          || (moduleName === "ComputerUpdates" && key === "hereStatus")
+          || (moduleName === "ListeningSettings" && /^(missingStatus|pickedName)$/.test(key))
           || (moduleName === "Composer" && key === "mode")
           || (moduleName === "ExportMenuItem" && key === "status")
           || (moduleName === "taskRun" && key === "verb");
       }
+      if (ts.isCallExpression(p) && moduleName === "taskRun" && p.expression.getText(src) === "parts.join") return true;
       if (ts.isCallExpression(p) && moduleName === "editRowTooltip" && /^(parts[.]push|cutParts)$/.test(p.expression.getText(src))) return true;
       if (ts.isCallExpression(p) && sentence && /^(super|set[A-Z]\w*|fail|reject|warn|notify|toast)$/.test(p.expression.getText(src))) return true;
       if (ts.isCallExpression(p) && moduleName === "ShortcutsModal" && p.expression.getText(src) === "single")

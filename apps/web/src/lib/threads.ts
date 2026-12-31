@@ -109,7 +109,7 @@ export function revisionTarget(task: Task, changes: readonly Change[], edits?: r
     // A moment of the list is named as its row reads: how many edits, at the moment's time.
     const moment = task.context.momentEdits?.length;
     if (moment) return `${moment + 1} edits at ${clock(edit ? edit.at ?? edit.range.start : time ?? 0)}`;
-    return edit ? `the ${edit.beforeCut ? "cut" : "edit"} at ${clock(edit.at ?? edit.range.start)}` : `the edit${at}`;
+    return edit ? `${edit.beforeCut ? "the cut" : "the edit"} at ${clock(edit.at ?? edit.range.start)}` : `the edit${at}`;
   }
   const change = changes.find(c => c.id === changeId);
   if (change?.intent === "suggestion") return change.cutReasons?.length ? "the whole dialogue pass" : "the suggestion";

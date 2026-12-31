@@ -3298,5 +3298,9 @@
   ". Choose another model above the chat.": ". Wybierz inny model nad rozmową.",
   "hold V": "przytrzymaj V",
   "and": "i",
+  "The edit ran out of time.": "Upłynął czas montażu.",
+  "-minute limit.": " min.",
+  "The edit reached its": "Osiągnięto limit czasu montażu wynoszący",
+  ", and": " i",
   "(hold": "(przytrzymaj"
 }
