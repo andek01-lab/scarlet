@@ -88,3 +88,13 @@ it("covers every literal input placeholder in the web interface", async () => {
   }
   expect(missing).toEqual([]);
 });
+
+it("translates history, export and dynamic tooltips while preserving control values", () => {
+  expect(translateSource('const x = { doing: "Undoing keep…" };', "/undo.ts")).toContain("Cofanie zachowania…");
+  expect(translateSource('function label(){ return "Video exported"; }', "/ExportStarNotice.tsx")).toContain("Wyeksportowano film");
+  const source = 'const mode = active ? "New edit" : "Revising"; const x = <button title={`Project usage\\n${project.name}`} data-id="New edit" />;';
+  const result = translateSource(source, "/Composer.tsx")!;
+  expect(result).toContain("Nowy montaż");
+  expect(result).toContain('Project usage")}\\n${project.name}');
+  expect(result).toContain('data-id="New edit"');
+});

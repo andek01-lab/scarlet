@@ -123,9 +123,9 @@ export function visualReview({ media, words, query, cache, bin, adapter = create
     }
     state.total += picks.length;
     for (const { shot, passage } of picks) {
-      const description = await cached(['description-pl-en-v2', shot.key], async () =>
+      const description = await cached(['description-visible-v3', shot.key], async () =>
         (await infer('vision.describe', { image_base64: shot.image,
-          prompt: 'Describe the visible shot briefly. Return only JSON with two strings: {"pl":"Polish caption","en":"English caption"}. No language labels.' })).description,
+          prompt: 'Describe only what is directly visible in this single frame. Give one short, literal sentence about the scene, objects, layout or action. For screenshots describe the page and clearly readable subject matter. Do not identify people, institutions, brands, locations or authors, infer intent or expand a logo. Omit uncertain details. Return only JSON with two equivalent descriptions: {"pl":"Polish caption","en":"English caption"}. No language labels.' })).description,
       value => {
         const captions = typeof value !== 'string' ? value : JSON.parse(value.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
         for (const lang of ['pl', 'en']) {

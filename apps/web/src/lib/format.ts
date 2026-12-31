@@ -151,7 +151,7 @@ export function fmtRate(bytesPerSecond: number): string {
 const usd = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
 
 export function formatEstimatedCost(estimate: number | null | undefined) {
-  if (estimate == null) return "Unavailable";
+  if (estimate == null) return polish() ? "Niedostępny" : "Unavailable";
   return estimate > 0 && estimate < 0.01 ? `<${usd.format(0.01)}` : usd.format(estimate);
 }
 
@@ -202,7 +202,12 @@ export function formatCacheHitRate(u: { inputTokens: number; cacheReadTokens: nu
 /** Plain explanation of a cache hit rate for hover tooltips. */
 export function cacheHitDescription(u: { inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }): string {
   const input = u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
-  if (input <= 0) return "No input tokens reported.";
+  if (input <= 0) return polish() ? "Brak danych o tokenach wejściowych." : "No input tokens reported.";
+  if (polish()) {
+    const read = u.cacheReadTokens.toLocaleString("pl-PL");
+    const base = `Z pamięci podręcznej odczytano ${read} z ${input.toLocaleString("pl-PL")} tokenów wejściowych`;
+    return u.cacheWriteTokens > 0 ? base + " · zapisano " + plural(u.cacheWriteTokens, "token") : base;
+  }
   const base = `${u.cacheReadTokens.toLocaleString()} of ${input.toLocaleString()} input tokens read from cache`;
   return u.cacheWriteTokens > 0 ? `${base} · ${u.cacheWriteTokens.toLocaleString()} cache write` : base;
 }
@@ -284,8 +289,12 @@ export function lengthLabel(seconds: number): string {
  */
 export function remainingTimeLabel(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "";
-  if (seconds < 45) return "Less than a minute left";
+  if (seconds < 45) return polish() ? "Pozostało mniej niż minutę" : "Less than a minute left";
   const minutes = Math.round(seconds / 60);
+  if (polish()) {
+    const hours = Math.floor(minutes / 60);
+    return "Pozostało około " + [hours ? hours + " godz." : "", minutes % 60 ? minutes % 60 + " min" : ""].filter(Boolean).join(" ");
+  }
   if (minutes < 60) return `About ${minutes} min left`;
   const hours = Math.floor(minutes / 60);
   const rem = minutes % 60;

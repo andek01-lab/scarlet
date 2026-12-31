@@ -1,7 +1,7 @@
 name: Andy adapter on Windows
 on:
   push:
-    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04, feature/scarlet-05, feature/scarlet-06, fix/scarlet-07-fix-01]
+    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04, feature/scarlet-05, feature/scarlet-06, fix/scarlet-07-fix-01, fix/scarlet-07-fix-02]
   pull_request:
     paths: ['apps/web/src/components/transcript/**', 'apps/server/src/andy/**', 'integrations/andy/**', '.github/workflows/andy-windows.yml']
 permissions:

@@ -56,6 +56,10 @@ test('B-roll is a proposal only, reuses local cache and maps Polish search to th
     assert.match(item.text, query ? /Most/ : /Most.*most/);
   }
   assert.deepEqual(input.calls.map(c => c[0]), ['vision.embed_image','vision.embed_text','vision.describe','vision.embed_text']);
+  const prompt = input.calls.find(([name]) => name === 'vision.describe')[1].prompt;
+  assert.match(prompt, /directly visible/);
+  assert.match(prompt, /Do not identify people, institutions, brands, locations/);
+  assert.match(prompt, /Omit uncertain details/);
   assert.deepEqual(input.calls.at(-1)[1].texts, ['żółty most']);
 });
 
