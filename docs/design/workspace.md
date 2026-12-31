@@ -35,3 +35,9 @@ The three-column option (`apps/web/src/pages/SimpleWorkspace.tsx` and `pages/sim
 Shift is the default for clicking or dragging on the timeline to add a time or range. The editor can change it in [Shortcuts](settings.md).
 
 Scarlet remembers the project, open tabs and their order, grid layout, open conversation or review, transcript, and the place in each version when the editor quits or updates. Each version remembers whether the editor opened or folded Done. Done starts folded except for the bundled sample before its first real request. Working still opens when work starts. The library stays open if the editor went back there. Restored video starts paused.
+
+## Production guidance prototype (December 31, 2026)
+
+One compact row above the workspace follows Import, Preparation, Analysis, Editing, Finishing, Review and Export. The stage buttons open a temporary panel pointing to existing controls. The row can collapse to the next step and guidance settings. Keep the player, conversations, review lists and timeline in place. Hide the guide in the camera grid.
+
+Manual is the default. AI guidance changes the suggested steps and links without submitting requests or changing providers. Each mix keeps its own preferences. Analysis review follows the source selection, finishing and review follow the video version. Marking a stage complete records a personal check only. Decisions about edits remain on the existing cards.

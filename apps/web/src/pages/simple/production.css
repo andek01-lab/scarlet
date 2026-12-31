@@ -1,0 +1,26 @@
+.production { position:relative; flex:none; background:var(--color-bg); color:var(--color-fg); font-size:12px; border-bottom:1px solid #ffffff18; }
+.production nav,.production-steps,.production-title,.production-actions,.production label { display:flex; align-items:center; gap:6px; }
+.production nav { padding:5px 10px; }
+.production-steps { min-width:0; overflow-x:auto; scrollbar-width:thin; gap:2px; }
+.production button { display:inline-flex; gap:6px; align-items:center; justify-content:center; padding:6px 9px; white-space:nowrap; border-radius:7px; color:#bdbdc4; cursor:pointer; font:inherit; }
+.production button:hover,.production button[aria-expanded=true] { color:white; background:#ffffff14; }
+.production button:focus-visible { outline:2px solid #eee; outline-offset:-2px; }
+.production-steps span { display:grid; place-items:center; width:17px; height:17px; border:1px solid #ffffff38; border-radius:50%; font-size:10px; }
+.production [data-state=done] span { color:#91d7b4; border-color:#91d7b455; }
+.production [data-state=issue] span,.production [data-state=decision] span { color:#f1bc72; }
+.production [aria-current=step] { color:white; background:#ffffff0d; }
+.production [aria-current=step] span { background:#eee; color:#121213; }
+.production .production-next { margin-left:auto; color:white; font-weight:550; }
+.production-sheet { position:absolute; z-index:45; top:calc(100% + 5px); right:10px; width:min(390px,95%); max-height:60vh; overflow:auto; padding:16px; border:1px solid #ffffff25; background:#1b1b1e; color:#f6f6f7; border-radius:12px; box-shadow:0 12px 36px #0008; outline:none; }
+.production-title strong { font-size:15px; }
+.production-title span { margin-left:6px; color:#bbb; }
+.production-title button { margin-left:auto; font-size:18px; line-height:1; }
+.production-sheet p { color:#cccdd1; line-height:1.55; margin:9px 0 14px; overflow-wrap:anywhere; }
+.production-actions { flex-wrap:wrap; margin-top:10px; }
+.production-actions button { background:#ffffff0e; color:#efeff0; }
+.production-actions button[aria-pressed=true],.production-mark button:first-child { color:#17171b; background:#eee; }
+.production-mark { border-top:1px solid #ffffff19; padding-top:12px; margin-top:16px; }
+.production small { display:block; font-size:11px; color:#bdbdc4; width:100%; }
+.production label { margin:12px 0; cursor:pointer; }
+.production input { accent-color:#ddd; }
+@media (max-width:1150px) { .production-steps button { padding:5px; gap:4px; } }

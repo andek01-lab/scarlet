@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from "react";
+import { useExportStatus, useExportWarning } from "../../components/review/ExportMenuItem";
+import { uiText as t } from "../../lib/language";
+import { useLocalText } from "../../lib/localChoice";
+import { stages, workflow, type Stage, type Facts, type Decision } from "./workflow";
+import "./production.css";
+
+const names = {
+  import: t("Import", "Import"), prepare: t("Przygotowanie", "Preparation"),
+  analyse: t("Analizy", "Analysis"), edit: t("Montaż", "Editing"),
+  finish: t("Wykończenie", "Finishing"), check: t("Kontrola", "Review"),
+  export: t("Eksport", "Export"),
+};
+const states = {
+  done: t("Ukończono", "Complete"), busy: t("W toku", "In progress"),
+  ready: t("Dostępne", "Available"), optional: t("Opcjonalne", "Optional"),
+  decision: t("Czeka na decyzję", "Decision needed"), blocked: t("Brak danych", "Waiting for input"),
+  issue: t("Wymaga uwagi", "Needs attention"), skip: t("Pominięto", "Skipped"),
+};
+const labels = {
+  media: t("Multimedia", "Media"), transcript: t("Transkrypcja", "Transcript"),
+  project: t("Ustawienia projektu", "Project settings"), transitions: t("Przejścia", "Transitions"),
+  learnings: t("Wnioski", "Learnings"), request: t("Przejdź do rozmowy", "Go to chat"),
+  decision: t("Otwórz decyzję", "Open decision"), export: t("Eksportuj", "Export"),
+  film: t("Wróć do filmu", "Return to video"),
+};
+type Action = keyof typeof labels;
+type Props = Omit<Facts, "exported" | "exporting" | "interrupted"> & {
+  scope: string; version: string; sources: string; inSource: boolean;
+  onAction: (action: Action) => void;
+};
+
+function mark(value: string | null): Decision | undefined {
+  return value === "done" || value === "skip" ? value : undefined;
+}
+
+export function ProductionBar({ scope, version, sources, inSource, onAction, ...facts }: Props) {
+  const key = "scarlet.production.v1/" + scope;
+  const [mode, setMode] = useLocalText(key + "/mode");
+  const [analysis, setAnalysis] = useLocalText(key + "/analysis/" + sources);
+  const [finish, setFinish] = useLocalText(key + "/finish/" + version);
+  const [check, setCheck] = useLocalText(key + "/check/" + version);
+  const [analysisHint, setAnalysisHint] = useLocalText(key + "/analysisHint");
+  const [finishHint, setFinishHint] = useLocalText(key + "/finishHint");
+  const [collapsed, setCollapsed] = useLocalText(key + "/collapsed");
+  const ai = mode === "ai";
+  const output = useExportStatus();
+  const interrupted = !!useExportWarning();
+  const { status, next } = workflow({ ...facts, exported: !!output.file, exporting: !!output.busy, interrupted },
+    { ai, suggestAnalysis: analysisHint !== "off", suggestFinish: finishHint !== "off",
+      analyse: mark(analysis), finish: mark(finish), check: mark(check) });
+  const [open, show] = useState<Stage | "settings" | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    sheet.current?.focus({ preventScroll: true });
+    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) show(null); };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [open]);
+  function close() { show(null); trigger.current?.focus({ preventScroll: true }); }
+  function toggle(target: NonNullable<typeof open>, button: HTMLButtonElement) {
+    trigger.current = button;
+    show(open === target ? null : target);
+  }
+  const { files, ready, film, working, pending } = facts;
+  const count = t("Gotowe pliki", "Ready files") + " · " + ready + "/" + files;
+  const needFilm = t("Najpierw utwórz montaż. Same pliki w bibliotece nie tworzą filmu.", "Create an edit first. Files in the library alone do not form a video.");
+  const needMedia = t("Dodaj nagrania lub poczekaj na przygotowanie pliku.", "Add footage or wait for a file to be ready.");
+  const detail: Record<Stage, string> = {
+    import: t("Dodaj nagrania lub folder. W ustawieniach projektu sprawdzisz format filmu.", "Add recordings or a folder. Check the video format in project settings."),
+    prepare: count + ". " + (facts.issue ? t("Sprawdź błędy w multimediach.", "Check media for errors.") :
+      t("W multimediach sprawdzisz przygotowanie i transkrypcję. Gotowe pliki są dostępne od razu.", "Check preparation and transcription in Media. Ready files are available immediately.")),
+    analyse: !ready ? needMedia : ai ? t("Otwórz transkrypcję. W panelu Andy AI wybierz analizę dialogu, wyszukiwanie ujęć lub B-roll. Potrzebne są słowa transkrypcji.", "Open the transcript. In Andy AI choose dialogue analysis, shot search or B-roll. Transcript words are required.")
+      : t("Przeszukaj transkrypcję lub otwórz nagranie w multimediach i dodaj notatki. Bez mowy możesz pominąć analizę.", "Search the transcript or open a source in Media to take notes. Skip analysis for silent footage."),
+    edit: working ? t("Trwa praca nad zmianami. Sprawdź postęp w rozmowie.", "Edits are in progress. Check the conversation.")
+      : !ready && !film ? needMedia : ai ? t("Opisz zmianę w rozmowie lub otwórz propozycje Andy AI w transkrypcji.", "Describe an edit in chat or open Andy AI suggestions in the transcript.")
+      : film ? t("Użyj osi czasu, aby sprawdzić zakres i poprawić cięcia. Porównaj zmiany przed decyzją.", "Use the timeline to inspect a range and adjust cuts. Compare changes before deciding.")
+      : t("Wybierz ujęcia i zaznacz zakres na osi. Jeśli potrzebujesz pierwszego montażu z rozmowy, przełącz wskazówki na AI.", "Choose shots and mark a timeline range. Switch guidance to AI to request a first edit in chat."),
+    finish: !film ? needFilm : ai ? t("Sprawdź przejścia lub poproś w rozmowie o napisy, korektę koloru albo dźwięku.", "Check transitions or ask in chat for captions, colour or audio adjustments.")
+      : t("Sprawdź przejścia, obraz i dźwięk w podglądzie. Możesz pominąć ten etap.", "Check transitions, picture and sound in the preview. You can skip this stage."),
+    check: pending ? t("Do sprawdzenia", "Needs review") + " · " + pending + ". " + t("Porównaj przed i po. Decyzję podejmij na karcie zmiany.", "Compare before and after. Decide on the edit card.")
+      : !film ? needFilm : working ? t("Poczekaj na zakończenie zmian.", "Wait for edits to finish.") : t("Obejrzyj film. Sprawdź łączenia, napisy i poziom dźwięku. Potwierdzenie dotyczy tylko tej wersji.", "Play the video. Check joins, captions and sound levels. Confirmation applies to this version only."),
+    export: interrupted ? t("Sprawdź przerwany lub nieudany eksport.", "Check the interrupted or failed export.")
+      : output.busy ? t("Sprawdź postęp w oknie eksportu.", "Check progress in the export sheet.")
+      : !film ? needFilm : output.file ? t("Wyeksportowano", "Exported") + " · " + output.file :
+        t("Wybierz wideo, napisy, oś czasu lub YouTube. Sprawdź jakość, rozdzielczość i zakres.", "Choose video, captions, timeline or YouTube. Check quality, resolution and range."),
+  };
+  const actions: Record<Stage, Action[]> = {
+    import: ["media", "project"], prepare: ["media", "transcript"],
+    analyse: ["transcript", "media"], edit: ai ? ["request", "transcript", "media"] : ["media", "transcript"],
+    finish: ai ? ["transitions", "request", "learnings"] : ["transitions", "project"],
+    check: pending ? ["decision", "transcript"] : ["transcript", "media"], export: ["export", "project"],
+  };
+  const stage = open && open !== "settings" ? open : null;
+  const setMark = stage === "analyse" ? setAnalysis : stage === "finish" ? setFinish : stage === "check" ? setCheck : null;
+  const modeName = ai ? t("Asysta AI", "AI assisted") : t("Ręcznie", "Manual");
+  const nextText = (status[next] === "done" ? t("Gotowe", "Complete") : t("Dalej", "Next")) + " · " + names[next];
+  return <div className="production" ref={root} onKeyDown={e => {
+    if (open && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
+  }} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) show(null); }}>
+    <nav aria-label={t("Etapy produkcji", "Production stages")}>
+      {collapsed !== "yes" && <div className="production-steps">
+        {stages.map((s, i) => <button key={s} type="button" aria-expanded={open === s}
+          aria-current={s === next ? "step" : undefined} data-state={status[s]} title={names[s] + " · " + states[status[s]]}
+          aria-label={names[s] + " · " + states[status[s]]} onClick={e => toggle(s, e.currentTarget)}>
+          <span aria-hidden="true">{status[s] === "done" ? "✓" : status[s] === "skip" ? "–" : status[s] === "issue" ? "!" : status[s] === "busy" ? "…" : i + 1}</span>
+          {names[s]}</button>)}
+      </div>}
+      <button type="button" className="production-next" aria-expanded={open === next} title={detail[next]}
+        onClick={e => toggle(next, e.currentTarget)}>{nextText} →</button>
+      <button type="button" aria-expanded={open === "settings"} title={t("Ustawienia wskazówek", "Guidance settings")}
+        onClick={e => toggle("settings", e.currentTarget)}>{modeName} ▾</button>
+    </nav>
+    {open && <div className="production-sheet" ref={sheet} tabIndex={-1} role="region"
+      aria-label={stage ? names[stage] : t("Ustawienia wskazówek", "Guidance settings")}>
+      <div className="production-title"><strong>{stage ? names[stage] : t("Wskazówki produkcyjne", "Production guidance")}</strong>
+        {stage && <span role="status">{states[status[stage]]}</span>}
+        <button type="button" aria-label={t("Zamknij", "Close")} onClick={close}>×</button></div>
+      {stage ? <>
+        <p>{detail[stage]}</p>
+        <div className="production-actions">
+          {inSource && <button type="button" onClick={() => { close(); onAction("film"); }}>{labels.film}</button>}
+          {actions[stage].map(action => <button type="button" key={action} onClick={() => { close(); onAction(action); }}>
+            {labels[action]}</button>)}
+        </div>
+        {setMark && !["blocked", "decision", "busy"].includes(status[stage]) && <div className="production-actions production-mark">
+          {status[stage] === "done" || status[stage] === "skip" ?
+            <button type="button" onClick={() => setMark(null)}>{t("Otwórz ponownie", "Reopen stage")}</button> :
+            <><button type="button" onClick={() => setMark("done")}>{t("Oznacz jako ukończone", "Mark complete")}</button>
+              {stage !== "check" && <button type="button" onClick={() => setMark("skip")}>{t("Pomiń", "Skip")}</button>}</>}
+          <small>{t("Tylko status etapu. Nie zatwierdza zmian filmu.", "Stage status only. Does not approve edits.")}</small>
+        </div>}
+      </> : <>
+        <div className="production-actions">{(["manual", "ai"] as const).map(m => <button type="button" key={m}
+          aria-pressed={ai === (m === "ai")} onClick={() => setMode(m)}>{m === "ai" ? t("Asysta AI", "AI assisted") : t("Ręcznie", "Manual")}</button>)}</div>
+        <p>{t("Tryb zmienia wskazówki dla tego montażu. Nie uruchamia zadań ani nie zmienia ustawień modeli.", "Mode changes guidance for this mix. It does not start tasks or change model settings.")}</p>
+        <label><input type="checkbox" checked={analysisHint !== "off"} onChange={e => setAnalysisHint(e.target.checked ? null : "off")} />{t("Proponuj analizę przed montażem AI", "Suggest analysis before AI editing")}</label>
+        <label><input type="checkbox" checked={finishHint !== "off"} onChange={e => setFinishHint(e.target.checked ? null : "off")} />{t("Proponuj wykończenie przed kontrolą", "Suggest finishing before review")}</label>
+        <label><input type="checkbox" checked={collapsed !== "yes"} onChange={e => setCollapsed(e.target.checked ? null : "yes")} />{t("Pokaż pasek etapów", "Show stage bar")}</label>
+        <button type="button" onClick={() => { setMode(null); setAnalysisHint(null); setFinishHint(null); setCollapsed(null); }}>{t("Przywróć ustawienia domyślne", "Restore defaults")}</button>
+      </>}
+    </div>}
+  </div>;
+}

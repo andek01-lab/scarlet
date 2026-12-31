@@ -89,6 +89,7 @@ import { savedRewording, saveRewording, type Rewording } from "./rewordingStorag
 import { savedOpenLists, saveOpenLists } from "./openListsStorage";
 import { AppliedEditCard, CallCard, RejectedEditCard, ReplyCard, SuggestionCard, UndoError } from "./ReviewCards";
 import { useRevisionMotion } from "./useRevisionMotion";
+import { ProductionBar } from "./ProductionBar";
 import { ReviewRail } from "./ReviewRail";
 import { guessExplicitThumbnail, guessWorkingThumbnail } from "./workingThumbnail";
 import { useDoneComparisons } from "./useDoneComparisons";
@@ -4472,6 +4473,23 @@ export function Workspace() {
   }, [inGrid, transcript, chosenSource, reviewingEdit, listening, suggestion, activePendingSpot, activeQuestionSpot, openReplyRow]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = <>
     <main className="min-h-0 flex flex-1 flex-col" data-workspace="">
+      {!inGrid && <ProductionBar scope={JSON.stringify([activeDevice || "local", current.id, activeBranch])}
+        version={head ?? ""} sources={JSON.stringify(media.map(m => m.id).sort())}
+        files={media.length} ready={media.filter(m => (m.status ?? "ready") === "ready").length}
+        importing={importing > 0} issue={!!notImported || media.some(m => m.status === "failed")}
+        film={hasCut} inSource={!!notesMode} working={!!editing || !!queued.length}
+        pending={railView.sections.you.filter(r => isSteppableRailRow(r) && (r.needs || r.asks)).length}
+        onAction={action => {
+          switch (action) {
+            case "project": useUiStore.getState().setProjectSettingsOpen(true); break;
+            case "request": useUiStore.getState().focusComposer(); break;
+            case "film": backToVideo(); break;
+            case "transcript": setTranscript(true); break;
+            case "decision": rail.view().sections.you.find(r => isSteppableRailRow(r) && (r.needs || r.asks))?.open?.(); break;
+            case "learnings": setLearnFocus(undefined); setPanel(action); break;
+            default: setPanel(action);
+          }
+        }} />}
       <div {...workspaceDropProps} className="edit-workspace simple-workspace">
         <ChatRail compact={false} id="simple-chat" className="simple-rail" label="Edits and conversations"
           storageKey="scarlet.conversationsWidth"
