@@ -98,3 +98,19 @@ it("translates history, export and dynamic tooltips while preserving control val
   expect(result).toContain('Project usage")}\\n${project.name}');
   expect(result).toContain('data-id="New edit"');
 });
+
+it("localizes built-in suggestions and effort without changing custom labels", async () => {
+  const { skillDisplayLabel } = await import("../components/agent/skillSuggestions");
+  const { optionLabel } = await import("../components/agent/modelOptions");
+  const old = document.documentElement.lang;
+  const skill = { name: "talking-head", content: "", source: "bundled" as const };
+  try {
+    document.documentElement.lang = "pl";
+    expect(skillDisplayLabel(skill)).toBe("Wypowiedź do kamery");
+    expect(skillDisplayLabel({ name: skill.name, content: "" })).toBe("Talking head");
+    expect(optionLabel({ id: "low" })).toBe("Niski");
+    document.documentElement.lang = "en";
+    expect(skillDisplayLabel(skill)).toBe("Talking head");
+    expect(optionLabel({ id: "low" })).toBe("Low");
+  } finally { document.documentElement.lang = old; }
+});

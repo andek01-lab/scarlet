@@ -74,10 +74,45 @@ function compareFallback(a: ParsedSkillMeta, b: ParsedSkillMeta): number {
   );
 }
 
+const polishLabels: Record<string, string> = {
+  "add-captions": "Dodaj napisy",
+  "b-roll": "Przebitki",
+  "brian-edit-style": "Styl montażu Briana",
+  "clean-up-audio": "Oczyść dźwięk",
+  "clips": "Klipy",
+  "color-match": "Dopasuj kolory",
+  "commentary": "Komentarz",
+  "dialogue-pass": "Montaż dialogu",
+  "even-levels": "Wyrównaj głośność",
+  "find-sources": "Znajdź źródła",
+  "fit-length": "Dopasuj długość",
+  "frame-screen": "Kadruj ekran",
+  "highlight-reel": "Najlepsze momenty",
+  "hook": "Otwarcie",
+  "matt-talking-head": "Wypowiedź Matta",
+  "motion-graphics": "Animacje graficzne",
+  "multi-cam": "Wiele kamer",
+  "music-under-speech": "Muzyka pod wypowiedzią",
+  "podcast": "Podcast",
+  "product-demo": "Prezentacja produktu",
+  "punch-in": "Zbliżenie",
+  "short": "Krótki film",
+  "speed-through-waits": "Przyspiesz oczekiwanie",
+  "split-edits": "Cięcia z przesunięciem dźwięku",
+  "sponsor-segue": "Przejście do sponsora",
+  "talking-head": "Wypowiedź do kamery",
+  "transitions": "Przejścia",
+  "tutorial": "Poradnik",
+  "video-essay": "Esej wideo",
+  "vlog": "Vlog"
+};
+
 /** Human-readable display label for a skill pill, reading optional `label:` frontmatter or humanizing its slug. */
-export function skillDisplayLabel(skill: Pick<SkillCommand, "name" | "content">): string {
+export function skillDisplayLabel(skill: Pick<SkillCommand, "name" | "content"> & Partial<Pick<SkillCommand, "source">>): string {
   const custom = splitFrontmatter(skill.content).frontmatter.label?.trim();
   if (custom) return custom;
+  if ((skill.source === "bundled" || skill.source === "seed") && document.documentElement.lang === "pl"
+    && Object.hasOwn(polishLabels, skill.name)) return polishLabels[skill.name]!;
   const words = skill.name.replace(/-/g, " ").trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : skill.name;
 }

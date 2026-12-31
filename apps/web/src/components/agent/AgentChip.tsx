@@ -236,7 +236,7 @@ export function AgentChip({ direction = "up", threadInput, variant = "chip", mod
   const modelName = provider && !label.toLowerCase().startsWith(provider.toLowerCase()) ? `${provider} · ${label}` : label;
   const effortTip = efforts.length > 0 ? effortTitle : undefined;
   const details = effective ? `${modelName}${effortTip ? `. ${effortTip}` : ""}${speed ? `, speed: ${speedSummary}` : ""}` : label;
-  const modelTip = [modelName, dialEffort && `${effortSummary} effort`, isNonStandardSpeed && speedSummary]
+  const modelTip = [modelName, dialEffort && (document.documentElement.lang === "pl" ? effortTitle : `${effortSummary} effort`), isNonStandardSpeed && speedSummary]
     .filter(Boolean).join(" · ");
 
   const unavailable = connecting ? CONNECTING_REASON : linkedOffline ? "The model is offline" : effectiveUnavailableReason;

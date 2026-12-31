@@ -65,6 +65,7 @@ export function translateSource(code: string, file: string) {
           || (moduleName === "Workspace" && key === "status")
           || /^(tip|transport|zoomShown|NOT_EXPORTED|NOTHING_CHANGED|TRANSCRIPT_WAIT|TIDYING)$/.test(key)
           || (moduleName === "threads" && /^(at|kept)$/.test(key))
+          || (moduleName === "modelOptions" && /^(effortSummary|speedSummary)$/.test(key))
           || (moduleName === "LinkedDevicesSettings" && key === "accountStatus")
           || (moduleName === "ComputerUpdates" && key === "hereStatus")
           || (moduleName === "ListeningSettings" && /^(missingStatus|pickedName)$/.test(key))

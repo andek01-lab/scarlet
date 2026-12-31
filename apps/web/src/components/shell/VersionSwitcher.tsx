@@ -21,9 +21,9 @@ const SHAPES: Array<{ value: PresetAspect; title: string; subtitle: string; boxW
   { value: "4:5", title: "4:5", subtitle: "Portrait", boxW: 18, boxH: 22 },
 ];
 
-/** Show the default engine branch name as plain English ("Main"). */
+/** Show the default engine branch name in the interface language. */
 export function versionDisplayName(name?: string | null): string {
-  if (!name || name === "main") return "Main";
+  if (!name || name === "main") return document.documentElement.lang === "pl" ? "Główna" : "Main";
   return name;
 }
 
@@ -199,7 +199,7 @@ export function VersionSwitcher({ onSwitched }: { onSwitched?: () => void }) {
       setMenuErr("Enter a name for this mix.");
       return;
     }
-    if (trimmed === renaming.current || (renaming.current === "main" && trimmed === "Main")) {
+    if (trimmed === renaming.current || (renaming.current === "main" && trimmed === versionDisplayName("main"))) {
       setRenaming(null);
       setMenuErr(null);
       return;
@@ -349,7 +349,7 @@ export function VersionSwitcher({ onSwitched }: { onSwitched?: () => void }) {
                             onClick={e => {
                               e.stopPropagation();
                               setMenuErr(null);
-                              setRenaming({ current: item.name, draft: item.name === "main" ? "Main" : item.name });
+                              setRenaming({ current: item.name, draft: versionDisplayName(item.name) });
                             }}
                           >
                             <Icon name="pencil" size={12} />

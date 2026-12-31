@@ -23,7 +23,14 @@ export function defaultSpeedTitle(profiles: ModelOptions[]) {
 export const STANDARD_SPEEDS = new Set(["standard", "default", "auto"]);
 
 export function optionLabel(option: { id: string; label?: string }) {
-  return option.label ?? option.id.charAt(0).toUpperCase() + option.id.slice(1);
+  const label = option.label ?? option.id.charAt(0).toUpperCase() + option.id.slice(1);
+  if (typeof document === "undefined" || document.documentElement.lang !== "pl") return label;
+  const labels: Record<string, string> = {
+    Low: "Niski", Medium: "Średni", High: "Wysoki", Minimal: "Minimalny", Max: "Maksymalny",
+    "Extra high": "Bardzo wysoki", Xhigh: "Bardzo wysoki", Fast: "Szybko", Standard: "Standardowo",
+    Off: "Wyłączony", None: "Brak", Default: "Domyślny", Normal: "Normalny",
+  };
+  return Object.hasOwn(labels, label) ? labels[label]! : label;
 }
 
 const effortRanks = ["off", "none", "minimal", "low", "medium", "high", "xhigh", "extra", "max", "ultra"];
