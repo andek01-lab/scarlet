@@ -83,7 +83,7 @@ it("covers every literal input placeholder in the web interface", async () => {
   for (const f of files) {
     const source = readFileSync(resolve(root, f), "utf8");
     for (const match of source.matchAll(/\bplaceholder="([^"]+)"/g)) {
-      if (!translateSource(`const view = <input ${match[0]} />`, "/Input.tsx")) missing.push(f + " " + match[1]);
+      if (!translateSource(`const view = <input ${match[0]} />`, "/" + f.replaceAll("\\", "/"))) missing.push(f + " " + match[1]);
     }
   }
   expect(missing).toEqual([]);
