@@ -7,9 +7,7 @@
 // Vulkan runs on any recent NVIDIA, AMD or Intel GPU and needs only the driver's loader at run time. Building it
 // needs the Vulkan SDK (VULKAN_SDK with Include, Lib/vulkan-1.lib and Bin/glslc.exe); GitHub's workflow installs it.
 //
-// GitHub builds the released installers, so there the Vulkan build is required. Anywhere else (a developer's PC, or
-// the Windows main launcher, which also sets CI) a missing SDK or a failed Vulkan build costs only the GPU: this
-// says so and ships the CPU build, so a PC without the SDK keeps building and updating.
+// Windows packages require Vulkan. Development builds may still run with only the CPU binary.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -161,10 +159,10 @@ function takeUtf8Arguments(source) {
   writeFileSync(model, parts.join("std::codecvt_utf8_utf16<wchar_t>"));
 }
 
-const gpuRequired = !!process.env.GITHUB_ACTIONS;
+const gpuRequired = !!process.env.GITHUB_ACTIONS || (windows && process.argv.includes("--require-gpu"));
 const verified = ({ output, key = recipe }) => {
   const receipt = output + ".sha256";
-  return existsSync(receipt) && existsSync(output) && readFileSync(receipt, "utf8") === `${key} ${sha(readFileSync(output))}`;
+  return existsSync(receipt) && statSync(output, { throwIfNoEntry: false })?.size > 0 && readFileSync(receipt, "utf8") === `${key} ${sha(readFileSync(output))}`;
 };
 
 // Keep both builds on ARMv8-A. Only the second may use the extra instructions checked in localModel.ts.
@@ -189,10 +187,10 @@ if (linux) {
       optional: true });
   }
 }
-const gpu = windows && { name: "Vulkan", output: join(bin, "whisper-gpu", "whisper-cli.exe"), flags: ["-DGGML_VULKAN=ON"], optional: !gpuRequired };
+const gpu = windows && { name: "Vulkan", key: sha(recipe + "Vulkan"), output: join(bin, "whisper-gpu", "whisper-cli.exe"), flags: ["-DGGML_VULKAN=ON"], optional: !gpuRequired };
 if (gpu) {
   if (process.env.VULKAN_SDK) variants.push(gpu);
-  else if (gpuRequired) throw new Error("Install the Vulkan SDK to build the GPU whisper-cli (VULKAN_SDK is unset).");
+  else if (gpuRequired && !verified(gpu)) throw new Error("Install the Vulkan SDK to build the GPU whisper-cli (VULKAN_SDK is unset).");
   else if (verified(gpu)) console.warn("[whisper] VULKAN_SDK is unset. Keeping the GPU whisper-cli this recipe built earlier.");
   else console.warn("[whisper] VULKAN_SDK is unset, so this build has no GPU whisper-cli and transcribes on the CPU.");
 }
@@ -274,9 +272,7 @@ if (linux) for (const folder of ["whisper-cuda", "whisper-vulkan"]) {
 }
 
 if (gpu && !verified(gpu)) {
-  // This build has no GPU program. An empty file takes its place: the engine skips an empty program, and the
-  // installer writes it over the GPU program of an earlier update, which an update would otherwise leave installed.
-  if (statSync(gpu.output, { throwIfNoEntry: false })?.size) console.warn("[whisper] removed a GPU whisper-cli that is not a verified build of this recipe.");
   rmSync(gpu.output + ".sha256", { force: true });
-  writeFileSync(gpu.output, "");
+  rmSync(gpu.output, { force: true });
+  if (gpuRequired) throw new Error("Missing or invalid Vulkan whisper-cli");
 }

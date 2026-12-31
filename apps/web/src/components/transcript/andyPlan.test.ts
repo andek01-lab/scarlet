@@ -26,3 +26,9 @@ it("fails closed on invalid, overlapping or destructive selections", () => {
     expect(() => plan(target, items)).toThrow();
   }
 });
+
+it("keeps B-roll as a labelled marker without cutting footage", () => {
+  expect(plan(target, [item(2, 4, "broll")]).ops).toMatchObject([
+    { op: "addMarker", marker: { time: 2, kind: "note", text: "B-roll · Test" } },
+  ]);
+});

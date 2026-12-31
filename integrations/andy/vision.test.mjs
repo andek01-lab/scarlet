@@ -32,7 +32,7 @@ async function fixture(t) {
       async recover() {
         active = false;
         return { model: capability === 'vision.describe' ? 'qwen3.5-9b-heretic' : 'siglip2-base-patch16-224',
-          output: { description: 'Most / bridge', embeddings: [vector(0)] } };
+          output: { description: '{"pl":"Most","en":"Bridge"}', embeddings: [vector(0)] } };
       },
     }),
   };
@@ -46,7 +46,10 @@ test('B-roll is a proposal only, reuses local cache and maps Polish search to th
     assert.equal(run.state.status, 'complete');
     assert.equal(run.state.items.length, 1);
     const [item] = run.state.items;
-    assert.equal(item.kind, 'highlight');
+    assert.equal(item.kind, 'broll');
+    assert.match(item.textEn, /Bridge/);
+    assert.doesNotMatch(item.textEn, /Most/);
+    assert.doesNotMatch(item.text, /Bridge/);
     assert.equal(item.start, query ? undefined : 5);
     assert.equal(item.sourceOnly, !!query);
     assert.equal(item.sourceTime, 12);

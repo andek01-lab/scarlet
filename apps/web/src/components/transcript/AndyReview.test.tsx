@@ -120,3 +120,14 @@ it("never falls back to a direct write after cancellation or an ambiguous respon
   expect(request).toHaveBeenCalledTimes(2);
   expect(container.textContent).toContain("Nie potwierdzono zapisu");
 });
+
+it("shows only the selected B-roll caption for linked and source shots", async () => {
+  const { language } = await import("../../lib/language");
+  request.mockResolvedValueOnce({ status: "complete", items: [true, false].map(sourceOnly => ({
+    kind: "broll", text: "Most", textEn: "Bridge", sourceOnly, start: 2, end: 3,
+  })) });
+  await act(async () => container.querySelector("button")!.click());
+  expect(container.textContent).toContain("B-roll");
+  expect(container.textContent).toContain(language === "pl" ? "Most" : "Bridge");
+  expect(container.textContent).not.toContain(language === "pl" ? "Bridge" : "Most");
+});

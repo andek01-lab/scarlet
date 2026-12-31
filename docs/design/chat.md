@@ -45,3 +45,7 @@ Unsent messages, their targets, marked frames and references to attached files s
 The message box follows the Codex dictation controls (2026-12-28). Dictate opens a single row with × to cancel, the waveform, Stop dictation and the Send arrow. With built-in local dictation or ElevenLabs Live dictation enabled, clicking the waveform shows or hides live words above the row. The first time, a dismissible hint reads “Click to see live transcription”. Stop, Esc, Space on the recording row or releasing V leaves an editable draft. Send or the chosen send shortcut while recording or transcribing sends the complete message as soon as the final words are ready. The pressed control shows progress and × can still cancel. A changed draft or conversation, opening Settings or a failed recording cancels a pending send.
 
 With ElevenLabs Live dictation enabled in Media, after a workspace switch, only an explicit Retry can send a waiting recording to the new workspace. Turning off Live dictation prevents retrying that recording even if the editor turns it back on.
+
+## B-roll (2026-12-31)
+
+Shot suggestions use the B-roll label in both languages. Show the description in the selected interface language and preserve the original transcript. Accepting a linked suggestion adds a B-roll marker.

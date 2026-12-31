@@ -123,16 +123,20 @@ export function visualReview({ media, words, query, cache, bin, adapter = create
     }
     state.total += picks.length;
     for (const { shot, passage } of picks) {
-      const description = await cached(['description', shot.key], async () =>
+      const description = await cached(['description-pl-en-v2', shot.key], async () =>
         (await infer('vision.describe', { image_base64: shot.image,
-          prompt: 'Describe the visible shot briefly in Polish and English (PL / EN).' })).description,
+          prompt: 'Describe the visible shot briefly. Return only JSON with two strings: {"pl":"Polish caption","en":"English caption"}. No language labels.' })).description,
       value => {
-        if (typeof value !== 'string' || !value.trim()) throw new Error('Invalid description');
-        return value.trim().slice(0, 400);
+        const captions = typeof value !== 'string' ? value : JSON.parse(value.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
+        for (const lang of ['pl', 'en']) {
+          if (typeof captions?.[lang] !== 'string' || !captions[lang].trim()) throw new Error('Missing caption');
+        }
+        return captions;
       });
-      state.items.push({ kind: 'highlight', mediaId: shot.id, sourceTime: shot.time, start: passage?.start, end: passage?.end, sourceOnly: !passage,
-        text: ('B-roll · ' + shot.name + ' @ ' + shot.time.toFixed(3) + ' s · ' + description +
-          (passage ? ' — ' + passage.text : '')).replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]+/gu, ' ') });
+      const caption = lang => (shot.name + ' @ ' + shot.time.toFixed(3) + ' s · ' + description[lang].trim().slice(0, 400) +
+        (passage ? ' — ' + passage.text : '')).replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]+/gu, ' ');
+      state.items.push({ kind: 'broll', mediaId: shot.id, sourceTime: shot.time, start: passage?.start, end: passage?.end,
+        sourceOnly: !passage, text: caption('pl'), textEn: caption('en') });
       state.completed++;
     }
     signal.throwIfAborted();

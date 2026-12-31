@@ -1,7 +1,7 @@
 name: Andy adapter on Windows
 on:
   push:
-    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04, feature/scarlet-05, feature/scarlet-06]
+    branches: [feature/scarlet-03-andy-adapter, feature/scarlet-04, feature/scarlet-05, feature/scarlet-06, fix/scarlet-07-fix-01]
   pull_request:
     paths: ['apps/web/src/components/transcript/**', 'apps/server/src/andy/**', 'integrations/andy/**', '.github/workflows/andy-windows.yml']
 permissions:
@@ -32,6 +32,20 @@ jobs:
         working-directory: packages/mcp
       - run: node ../../node_modules/vitest/vitest.mjs run src/components/transcript src/lib/undo.test.ts
         working-directory: apps/web
+  whisper:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8
+        with:
+          vulkan_version: 1.4.363.1
+          install_runtime: true
+          cache: true
+      - run: node apps/desktop/scripts/build-whisper.mjs --require-gpu
+      - run: node --test apps/desktop/scripts/whisper-package.test.mjs
   regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5

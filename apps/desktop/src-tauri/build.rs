@@ -132,6 +132,15 @@ fn main() {
             let _ = std::fs::write(gpu.join("README.txt"), format!("Scarlet tries {note} in this folder before the CPU one.\n"));
         }
     }
+    if target.contains("windows") && std::env::var("PROFILE").as_deref() == Ok("release") {
+        for program in [dir.join("whisper-gpu/whisper-cli.exe"), dir.join(format!("whisper-cli-{target}.exe"))] {
+            println!("cargo:rerun-if-changed={}", program.display());
+            assert!(
+                program.metadata().is_ok_and(|file| file.is_file() && file.len() > 0),
+                "Missing or empty {}. Run build-whisper.mjs --require-gpu.", program.display()
+            );
+        }
+    }
     build_frames(&manifest, &target);
     for name in ["scarlet-engine", "ffmpeg", "ffprobe", "whisper-cli", "scarlet-net", "scarlet-elevenlabs"] {
         let sidecar = dir.join(format!("{name}-{target}{ext}"));

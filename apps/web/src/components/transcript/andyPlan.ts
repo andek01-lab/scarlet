@@ -3,13 +3,14 @@ import type { ProposeChangeRequest } from "@scarlet/shared";
 
 export type Target = { projectId: string; branch: string; branchId?: string; version: string; duration: number };
 export type Item = {
-  kind: "repeat" | "restart" | "aside" | "shorten" | "highlight" | "chapter";
+  kind: "repeat" | "restart" | "aside" | "shorten" | "broll" | "highlight" | "chapter";
   text: string; start: number; end: number;
 };
 
 export function action(item: Item) {
   switch (item.kind) {
     case "chapter": return "Rozdział";
+    case "broll": return "B-roll";
     case "highlight": return "Znacznik";
     case "repeat": case "restart": case "aside": case "shorten": return "Wytnij ze wszystkich ścieżek";
     default: throw new Error("Nieznany typ propozycji.");
@@ -29,9 +30,9 @@ export function plan(target: Target, selected: Item[]): ProposeChangeRequest {
         typeof text !== "string" || !text.trim()) throw new Error("Nieprawidłowy zakres lub opis.");
     if (start < previous) throw new Error("Wybrane fragmenty nakładają się.");
     previous = end;
-    if (kind === "chapter" || kind === "highlight") {
+    if (kind === "chapter" || kind === "highlight" || kind === "broll") {
       ops.push({ op: "addMarker", marker: { id: crypto.randomUUID(), time: start - removed,
-        kind: kind === "chapter" ? "chapter" : "note", text, resolved: false } });
+        kind: kind === "chapter" ? "chapter" : "note", text: kind === "broll" ? "B-roll · " + text : text, resolved: false } });
     } else {
       removed += end - start;
       // Cut right to left in the original coordinates, then mark the resulting timeline.

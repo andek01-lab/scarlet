@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import { action, plan, type Item, type Target } from "./andyPlan";
 import { activeDevice, localRequest } from "../../lib/client";
 import type { MappedWord } from "../../lib/transcriptMap";
+import { uiText } from "../../lib/language";
 
 const labels = {
+  broll: "B-roll",
   repeat: "Powtórzenie", restart: "Falstart", aside: "Dygresja",
   shorten: "Do skrócenia", highlight: "Ważna wypowiedź", chapter: "Rozdział",
 };
 
-type Review = { status: string; completed: number; total: number; items: (Item & { sourceOnly?: boolean })[] };
+type Review = { status: string; completed: number; total: number; items: (Item & { sourceOnly?: boolean; textEn?: string })[] };
 const messages: Record<string, string> = {
   failed: "Analiza nie powiodła się. Sprawdź dostęp do Andy AI i poprawność transkrypcji.",
   cancelling: "Potwierdzanie anulowania…", cancelled: "Anulowano.",
@@ -68,7 +70,8 @@ export function AndyReview({ target, words, seek, format }: {
       while (current.current === run) {
         const next = await localRequest<Review>("GET", "/andy-review/" + id);
         if (current.current !== run) return;
-        setReview(next);
+        setReview({ ...next, items: next.items.map(item => item.kind === "broll"
+          ? { ...item, text: uiText(item.text, item.textEn ?? "") } : item) });
         if (next.status !== "running" && next.status !== "cancelling") return;
         await new Promise(resolve => setTimeout(resolve, 1500));
       }
@@ -183,7 +186,7 @@ export function AndyReview({ target, words, seek, format }: {
       </div>
       <div className="max-h-48 overflow-y-auto">
         {review.items.map((item, index) => item.sourceOnly ?
-          <div className="px-2 py-2" key={index}>{item.text}</div> : <div key={index}><button type="button" onClick={() => seek(item.start)}
+          <div className="px-2 py-2" key={index}>{labels[item.kind]} · {item.text}</div> : <div key={index}><button type="button" onClick={() => seek(item.start)}
           className="block w-full rounded px-2 py-2 text-left hover:bg-raised">
           <span className="flex justify-between gap-2 font-medium">
             {labels[item.kind]} <span className="tabular-nums text-muted">{format(item.start)} – {format(item.end)}</span>
@@ -191,7 +194,7 @@ export function AndyReview({ target, words, seek, format }: {
           <span className="mt-1 block text-fg">{item.text}</span>
         </button>
         {editable && <div className="flex flex-wrap items-center gap-2 px-2">
-          <span>{action(item)} · {item.start.toFixed(3)}{item.kind !== "chapter" && item.kind !== "highlight" && " – " + item.end.toFixed(3)} s</span>
+          <span>{action(item)} · {item.start.toFixed(3)}{item.kind !== "chapter" && item.kind !== "highlight" && item.kind !== "broll" && " – " + item.end.toFixed(3)} s</span>
           {[true, false].map(value => <button key={String(value)} type="button" className="btn-quiet"
             disabled={locked.current} aria-pressed={choices[index] === value}
             onClick={() => { choose({ ...choices, [index]: value }); report(""); }}>
