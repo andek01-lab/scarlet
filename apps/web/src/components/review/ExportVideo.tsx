@@ -1,3 +1,5 @@
+import { draftText } from "../../lib/localChoice";
+import { profileKey, selected } from "../../pages/simple/profiles";
 import { cachedComputer, useLocalComputer } from "../../lib/linkedDevices";
 import { computerChoice } from "../ui/ComputerIcon";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -202,9 +204,10 @@ function ExportForm({ current, hasCut, initialRange, onClose: closeSheet }: { cu
   const scope = `scarlet.export.v1/${activeDevice || "local"}/${current.id}/${project.branchId ?? project.branch ?? "main"}`;
   const [includeProcessedAudio, setIncludeProcessedAudio] = useState(() => previous?.format === "folder"
     ? !!previous.includeProcessedAudio : readChoice(scope + "/audio") === "1");
+  const profile = selected(draftText(profileKey(JSON.stringify([activeDevice || "local", current.id, project.branch ?? "main"]))));
   const [captionFormat, setCaptionFormat] = useState<CaptionFormat>(
     () => previous?.format === "srt" || previous?.format === "vtt" ? previous.format
-      : readChoice("scarlet.captionFormat") === "vtt" ? "vtt" : "srt",
+      : profile?.captions ?? (readChoice("scarlet.captionFormat") === "vtt" ? "vtt" : "srt"),
   );
   const format: ExportFile["format"] = tab === "timeline" ? "folder" : tab === "captions" ? captionFormat : "mp4";
   const captions = tab === "captions";
@@ -256,7 +259,7 @@ function ExportForm({ current, hasCut, initialRange, onClose: closeSheet }: { cu
     return host && (attempt?.format !== "mp4" || attempt.onHost) ? "host" : "here";
   });
   // An export under way (or one that just failed) reopens on its own quality; otherwise the editor's last pick.
-  const [quality, setQualityState] = useState<ExportQuality>(() => previous?.video.exportOptions?.bestQuality ? "best" : previous?.video.quality ?? savedQuality());
+  const [quality, setQualityState] = useState<ExportQuality>(() => previous?.video.exportOptions?.bestQuality ? "best" : previous?.video.quality ?? profile?.quality ?? savedQuality());
   const setQuality = (next: ExportQuality) => { setQualityState(next); saveQuality(next); };
   const tabRefs = useRef<Partial<Record<ExportTab, HTMLButtonElement | null>>>({});
 

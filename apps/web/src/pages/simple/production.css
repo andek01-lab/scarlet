@@ -24,3 +24,6 @@
 .production label { margin:12px 0; cursor:pointer; }
 .production input { accent-color:#ddd; }
 @media (max-width:1150px) { .production-steps button { padding:5px; gap:4px; } }
+
+.production-profile select { margin-left:auto; max-width:58%; padding:4px; background:#28282c; color:inherit; border:1px solid #ffffff35; border-radius:5px; }
+.production-profile input[type=range] { margin-left:auto; width:45%; }

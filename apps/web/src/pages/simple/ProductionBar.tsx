@@ -1,3 +1,5 @@
+import { ProfileSettings } from "./ProfileSettings";
+import { preferences, presets, profileKey, recommend, type Id, type Plan } from "./profiles";
 import { useEffect, useRef, useState } from "react";
 import { useExportStatus, useExportWarning } from "../../components/review/ExportMenuItem";
 import { uiText as t } from "../../lib/language";
@@ -46,12 +48,20 @@ export function ProductionBar({ media, timeline, source, projectId, pauseAnalysi
   const [collapsed, setCollapsed] = useLocalText(key + "/collapsed");
   const ai = mode === "ai";
   const [vision, setVision] = useLocalText(key + "/vision");
-  const automatic = ai && !pauseAnalysis && analysisHint !== "off" && !analysis && !facts.importing;
-  const run = useAnalysis({ media, timeline, source, projectId, scope }, automatic, vision === "on");
+  const [raw, write] = useLocalText(profileKey(scope));
+  const { id, edits } = preferences(raw);
+  const plan = id ? edits[id] ?? presets[id] : {
+    ...presets.custom, dialogue: analysisHint !== "off", vision: vision === "on", finish: finishHint !== "off",
+  };
+  function save(target: Id, value?: Plan) {
+    write(JSON.stringify({ id: target, edits: value ? { ...edits, [target]: value } : edits }));
+  }
+  const automatic = ai && !pauseAnalysis && plan.dialogue && !analysis && !facts.importing;
+  const run = useAnalysis({ media, timeline, source, projectId, scope }, automatic, plan.vision);
   const output = useExportStatus();
   const interrupted = !!useExportWarning();
   const { status, next } = workflow({ ...facts, exported: !!output.file, exporting: !!output.busy, interrupted },
-    { ai, analysisState: run.state, suggestAnalysis: analysisHint !== "off", suggestFinish: finishHint !== "off",
+    { ai, analysisState: run.state, suggestAnalysis: plan.dialogue, suggestFinish: plan.finish,
       analyse: mark(analysis), finish: mark(finish), check: mark(check) });
   const [open, show] = useState<Stage | "settings" | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -119,6 +129,9 @@ export function ProductionBar({ media, timeline, source, projectId, pauseAnalysi
         <button type="button" aria-label={t("Zamknij", "Close")} onClick={close}>×</button></div>
       {stage ? <>
         <p>{detail[stage]}</p>
+        {id && stage === "edit" && <p>{t("Sprawdź pauzy od", "Review pauses from")} {plan.pause} s
+          {plan.fillers && t(" oraz wypełniacze mowy", " and filler words")}.</p>}
+        <button type="button" onClick={() => show("settings")}>{t("Zmień profil i ustawienia", "Change profile and settings")}</button>
         {stage === "analyse" && run.state && <div className="production-actions">
           {run.state === "busy" && run.job && <>
             <progress max={run.job.total || 1} value={run.job.total ? run.job.completed : undefined} />
@@ -142,11 +155,10 @@ export function ProductionBar({ media, timeline, source, projectId, pauseAnalysi
         <div className="production-actions">{(["manual", "ai"] as const).map(m => <button type="button" key={m}
           aria-pressed={ai === (m === "ai")} onClick={() => setMode(m)}>{m === "ai" ? t("Asysta AI", "AI assisted") : t("Ręcznie", "Manual")}</button>)}</div>
         <p>{t("Asysta AI uruchamia włączone analizy w Andy po przygotowaniu transkrypcji. Zapis zmian wymaga Twojej zgody.", "AI assistance runs enabled Andy analyses when the transcript is ready. Applying edits requires your approval.")}</p>
-        <label><input type="checkbox" checked={analysisHint !== "off"} onChange={e => setAnalysisHint(e.target.checked ? null : "off")} />{t("Automatyczna analiza dialogu w trybie AI", "Automatic dialogue analysis in AI mode")}</label>
-        <label><input type="checkbox" disabled={analysisHint === "off"} checked={vision === "on"} onChange={e => setVision(e.target.checked ? "on" : null)} />{t("Po dialogu proponuj B-roll dla filmu", "Suggest B-roll after dialogue analysis for the video")}</label>
-        <label><input type="checkbox" checked={finishHint !== "off"} onChange={e => setFinishHint(e.target.checked ? null : "off")} />{t("Proponuj wykończenie przed kontrolą", "Suggest finishing before review")}</label>
+        <ProfileSettings id={id} plan={plan} suggestion={recommend(media)} save={save}
+          locked={!!run.job && (run.state === "busy" || run.job.status === "unconfirmed")} />
         <label><input type="checkbox" checked={collapsed !== "yes"} onChange={e => setCollapsed(e.target.checked ? null : "yes")} />{t("Pokaż pasek etapów", "Show stage bar")}</label>
-        <button type="button" onClick={() => { setMode(null); setVision(null); setAnalysisHint(null); setFinishHint(null); setCollapsed(null); }}>{t("Przywróć ustawienia domyślne", "Restore defaults")}</button>
+        <button type="button" onClick={() => { write(null); setMode(null); setVision(null); setAnalysisHint(null); setFinishHint(null); setCollapsed(null); }}>{t("Przywróć ustawienia domyślne", "Restore defaults")}</button>
       </>}
     </div>}
   </div>;
