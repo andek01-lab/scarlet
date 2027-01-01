@@ -1,11 +1,12 @@
 import { uiText as t } from "../../lib/language";
 import { ids, presets, type Id, type Plan } from "./profiles";
 
-const names = {
+export const profileNames = {
   youtube: "YouTube", shorts: "Shorts / Reels / TikTok",
   podcast: t("Wywiad / Podcast", "Interview / Podcast"), tutorial: "Tutorial", custom: t("Własny", "Custom"),
 };
 
+const names = profileNames;
 export function ProfileSettings({ id, plan, suggestion, save, locked }: {
   id?: Id; plan: Plan; suggestion: Id; save(id: Id, plan?: Plan): void; locked: boolean;
 }) {

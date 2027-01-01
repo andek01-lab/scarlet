@@ -8,9 +8,9 @@ import { active, reviewInput, reviewKey, sourceRevision, startReview, stopReview
 
 const whole = { start: 0, end: Infinity };
 export type Inputs = { media: MediaAsset[]; timeline: Timeline | null; source?: MediaAsset; projectId: string; scope: string };
-export function useAnalysis({ media, timeline, source, projectId, scope }: Inputs, enabled: boolean, visual: boolean) {
+export function useAnalysis({ media, timeline, source, projectId, scope }: Inputs, enabled: boolean, visual: boolean, inspect = false) {
   const local = !activeDevice && /Windows/i.test(navigator.userAgent);
-  const load = local && enabled;
+  const load = local && (enabled || inspect);
   const page = useTranscriptWindow(load ? source : undefined, load ? timeline : null, media, whole);
   const token = source ? "source/" + source.id : timeline?.version ?? "";
   const revision = useMemo(() => sourceRevision(source ? [source] : media), [source, media]);
@@ -37,8 +37,8 @@ export function useAnalysis({ media, timeline, source, projectId, scope }: Input
   const job = second ? shots : dialogue;
   const waiting = page.assets.some(m => !m.transcriptId && m.hasAudio !== false);
   useEffect(() => {
-    if (load && plan.key && !job && !waiting) void startReview(plan.key, plan.input);
-  }, [load, plan, job, waiting]);
+    if (enabled && load && plan.key && !job && !waiting) void startReview(plan.key, plan.input);
+  }, [enabled, load, plan, job, waiting]);
   const state: "busy" | "blocked" | "done" | "issue" | undefined = !enabled ? undefined : !local ? "blocked" : page.error ? "issue" :
     page.loading ? "busy" : waiting || !plan.key ? "blocked" :
     !job || active(job) ? "busy" : job.status === "complete" ? "done" : "issue";
@@ -54,7 +54,7 @@ export function useAnalysis({ media, timeline, source, projectId, scope }: Input
     job?.status === "expired" ? t("Zadanie wygasło.", "Job expired.") :
     state === "issue" ? t("Analiza nie powiodła się. Sprawdź dostęp do Andy.", "Analysis failed. Check access to Andy.") :
     name + " · " + (job?.completed ?? 0) + " / " + (job?.total || "…");
-  return { state, message, job,
+  return { state, message, job, words, revision, token, local,
     cancel: () => void stopReview(plan.key),
     retry: () => page.error ? page.retry() : void startReview(plan.key, plan.input, true) };
 }

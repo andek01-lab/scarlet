@@ -4454,10 +4454,30 @@ export function Workspace() {
       expandGrid();
     }
   }, [inGrid, transcript, chosenSource, reviewingEdit, listening, suggestion, activePendingSpot, activeQuestionSpot, openReplyRow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [proposals, setProposals] = useState<HTMLDivElement | null>(null);
+  const [editingStage, setEditingStage] = useState(false);
+  const [dockChat, setDockChat] = useState(false);
+  const dockComposer = dockChat && !inGrid && !conversation && !notesMode && !replyThread && !rewordingItem;
+  const [andyDock, setAndyDock] = useState<HTMLDivElement | null>(null);
   const sourcesRevision = useMemo(() => sourceRevision(media), [media]);
   const page = <>
     <main className="min-h-0 flex flex-1 flex-col" data-workspace="">
-      {!inGrid && <ProductionBar scope={JSON.stringify([activeDevice || "local", current.id, activeBranch])}
+      {!inGrid && <ProductionBar key={JSON.stringify([activeDevice, current.id, doneVersion])}
+        proposals={conversation || panel || notesMode || !transcript ? null : proposals}
+        onEditingStage={setEditingStage} chatOpen={dockChat} toggleChat={setDockChat}
+        chat={<>
+          <div className="andy-history">
+            <strong>{productionText("Rozmowy projektu", "Project conversations")}</strong>
+            {ordered.slice(-20).reverse().map(thread => <button key={thread.id} type="button"
+              onClick={() => { setDockChat(false); openConversation(thread.id); }}>{thread.title}</button>)}
+          </div>
+          {dockComposer ? composer : <button type="button" onClick={() => {
+            setDockChat(false);
+            useUiStore.getState().focusComposer();
+          }}>{productionText("Wróć do bieżącej rozmowy", "Return to the current conversation")}</button>}
+        </>}
+        dock={andyDock} projectName={current.project.name} branch={activeBranch} branchId={current.project.branchId}
+        seek={seekWord} scope={JSON.stringify([activeDevice || "local", current.id, activeBranch])}
         version={head ?? ""} sources={sourcesRevision} media={media} projectId={current.id}
         timeline={timeline?.version === current.project.head ? timeline : null} source={source ?? undefined}
         pauseAnalysis={!!draftVersion || !!current.project.editingPaused || covered || !!activeDevice}
@@ -4470,14 +4490,19 @@ export function Workspace() {
             case "project": useUiStore.getState().setProjectSettingsOpen(true); break;
             case "request": useUiStore.getState().focusComposer(); break;
             case "film": backToVideo(); break;
+            case "play": player.seek(0, true); player.play(); break;
             case "transcript": setTranscript(true); break;
             case "decision": rail.view().sections.you.find(r => isSteppableRailRow(r) && (r.needs || r.asks))?.open?.(); break;
             case "learnings": setLearnFocus(undefined); setPanel(action); break;
             default: setPanel(action);
           }
         }} />}
+      {!inGrid && pass && !readyPass && cutReview.error && !cutReview.review && <div className="simple-banner">
+        <span role="alert">{productionText("Nie udało się odczytać cięć.", "Could not load cuts.")} {cutReview.error}</span>
+        <button type="button" className="simple-link" onClick={() => cutReview.retry()}>{productionText("Ponów", "Retry")}</button>
+      </div>}
       {!inGrid && readyPass && <div className="simple-banner">
-        <button type="button" className="simple-link" onClick={() => void approveReview(readyPass)}>
+        <button type="button" className="simple-link" data-approve-cuts="" onClick={() => void approveReview(readyPass)}>
           {productionText("Zatwierdź zestaw cięć", "Approve cut set")}
         </button>
       </div>}
@@ -4505,6 +4530,7 @@ export function Workspace() {
               }
               return true;
             }} />
+          <div className="production-proposals" ref={setProposals} />
           {sampleTask && !notesMode && <SampleProjectStart key={current.id} notice={notice} local={local}
             firstProject={projectListReady && projectListCount === 1} />}
           {panel === "learnings" && <LearningsPanel focus={learnFocus} onOpenDecision={openDecision} onClose={() => { setPanel(null); setLearnFocus(undefined); }} />}
@@ -4546,7 +4572,7 @@ export function Workspace() {
             {!conversation && !rewordingItem && (replyThread || !aimMatches) && <div className="simple-target" role="status">
               <span>{aimLabel}</span>
             </div>}
-            {!conversation && composer}
+            {!conversation && !dockComposer && composer}
             {chatDropping && <div className="chat-drop-overlay" aria-hidden="true">
               <span>Attach to your message</span>
               <small>Images, sounds, video, or documents</small>
@@ -4606,9 +4632,10 @@ export function Workspace() {
             change={side === "after" && draftVersion && !appliedCut ? viewed : undefined} spot={shownPlace} approval={side === "after" && !!draftVersion && !appliedCut} playChange={reviewPlays}
             active={workspaceActive} onMedia={() => setPanel("media")} joined={joinedPlayer} />
         </Dropzone>}
-        {!inGrid && transcript && <TranscriptRail compact={false} paneKey={chosenSource?.id ?? doneVersion}
+        {!inGrid && transcript && <TranscriptRail editingStage={editingStage} compact={false} paneKey={chosenSource?.id ?? doneVersion}
           draft={previewTimeline} displayClock={displayClock} source={source} onSeek={seekWord} onAsk={askAbout} onClose={() => setTranscript(false)} />}
       </div>
+      {!inGrid && <div ref={setAndyDock} className="andy-dock" />}
     </main>
     {panel === "media" && <MediaDrawer uploads={uploads} notice={local ? undefined : notice} openId={notesMode ? chosenSource!.id : undefined}
       onPlay={id => previewSource(id, true)} onClose={() => setPanel(null)} />}

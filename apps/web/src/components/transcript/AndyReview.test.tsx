@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { localRequest } from "../../lib/client";
 import type { MappedWord } from "../../lib/transcriptMap";
-import { AndyReview } from "./AndyReview";
+import { AndyReview, historyEntries } from "./AndyReview";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const native = vi.mocked(invoke);
@@ -130,4 +130,32 @@ it("shows only the selected B-roll caption for linked and source shots", async (
   expect(container.textContent).toContain("B-roll");
   expect(container.textContent).toContain(language === "pl" ? "Most" : "Bridge");
   expect(container.textContent).not.toContain(language === "pl" ? "Bridge" : "Most");
+});
+
+it("keeps a bounded history and ignores invalid stored requests", () => {
+  expect(historyEntries("{")).toEqual([]);
+  const row = { stage: "Import", profile: "YouTube", version: "v", status: "running" };
+  const rows = Array.from({ length: 31 }, (_, i) => ({ ...row, key: String(i) }));
+  expect(historyEntries(JSON.stringify([...rows, null, { ...row, key: "bad", query: {} }]))).toEqual(rows.slice(1));
+});
+
+it("shares Andy results between stages without submitting another job or applying changes", async () => {
+  const render = (stage: string) => act(async () => root.render(<AndyReview
+    dock={{ stage, profile: "Shorts", history: "test-08e" }}
+    context={{ scope: "scope-08e", version: "v1", revision: "media" }}
+    words={words} seek={seek} format={String} target={target} />));
+  await render("Analizy");
+  request.mockResolvedValueOnce({ status: "complete", items: [
+    { kind: "highlight", text: "Woda", start: 2, end: 3 },
+    { kind: "chapter", text: "Las", start: 4, end: 5 },
+  ] });
+  await click("Zaproponuj");
+  await render("Montaż");
+  expect(container.textContent).toContain("Analizy · Shorts");
+  expect(container.textContent).toContain("Woda");
+  await click("Rozdział");
+  expect(container.textContent).not.toContain("Woda");
+  await click("Akceptuj");
+  expect(native).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(2);
 });

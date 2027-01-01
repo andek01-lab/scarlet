@@ -2972,7 +2972,13 @@ it("keeps a call the editor sent back with them once its revision leaves the foo
   expect(approve).not.toHaveBeenCalled();
 });
 
-it("says nothing under a pass's stages while it works and asks about no cut, and applies it once it is done", async () => {
+async function approveCuts() {
+  const button = container.querySelector<HTMLButtonElement>(".simple-banner [data-approve-cuts]");
+  expect(button).toBeTruthy();
+  await click(button!);
+}
+
+it("says nothing under a pass's stages while it works and asks about no cut, and applies it after approval", async () => {
   // A dialogue pass has just started, in a project that was open when it began. It has proposed nothing yet.
   const ready = data.changes.find(c => c.id === "chg_ready")!;
   data = { ...data, changes: data.changes.filter(c => c.id !== "chg_ready"),
@@ -3003,6 +3009,8 @@ it("says nothing under a pass's stages while it works and asks about no cut, and
     t.id === "task_done" ? { ...t, state: "done" as const, finishedAt: new Date().toISOString() } : t) }));
   expect(approve).not.toHaveBeenCalled();
   await event(d => ({ ...d, project: { ...d.project, editingPaused: false } }));
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledWith("chg_ready", undefined, []);
   expect(approve).toHaveBeenCalledTimes(1);
   expect(buttonIn(editsColumn(), "Apply")).toBeFalsy();
@@ -3088,6 +3096,8 @@ it("waits for the pass's cut list before applying it, so skipped footage stays i
   expect(turnFor("chg_ready").querySelector('[role="alert"]')).toBeNull();
   await act(async () => loaded());
   await act(async () => {});
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve.mock.calls).toEqual([["chg_ready", undefined, [2]]]);
 });
 
@@ -3109,6 +3119,8 @@ it("applies a pass once its calls are all made, though a cut it already applied 
   await show();
   await act(async () => {});
   // The applied cut is what needs the editor. The calls are made, so the pass goes in by itself: only its calls hold it.
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve.mock.calls).toEqual([["chg_ready", undefined, [2]]]);
 });
 
@@ -3130,21 +3142,17 @@ it("holds back the cuts a running pass hasn't checked, and applies the calls it 
   await reviewCalls();
   expect(container.querySelector(".simple-on-video")?.textContent).toBe("Showing cut at 3:50 · After");
   expect(call().querySelector(".edit-card-title")?.textContent).toBe("Breath before the price.");
-  // Scarlet is still checking, so the last call schedules the pass to apply the moment it finishes.
   await press("k");
   expect(save).toHaveBeenLastCalledWith("chg_ready", expect.objectContaining({
-    choices: [{ index: 0, choice: "cut" }, { index: 1, choice: "cut" }], applyWhenDone: true }));
+    choices: [{ index: 0, choice: "cut" }, { index: 1, choice: "cut" }], applyWhenDone: false }));
   expect(container.querySelector('[aria-label="Call"]')).toBeNull();
-  // Nothing extra is shown in the chat for a scheduled pass: no status line, no button to press or hold it back.
   expect(editsColumn().querySelector(".simple-pass-ok")).toBeNull();
   expect(turnFor("chg_ready").querySelector(".simple-pass-line")?.querySelectorAll("button").length).toBe(0);
-  // Going back to change that call keeps the schedule: the pass still goes in when Scarlet finishes, with the new call.
   await click(passRows().find(r => r.textContent?.includes("Breath before the price."))!);
   await press("x");
   expect(save).toHaveBeenLastCalledWith("chg_ready", expect.objectContaining({
-    choices: [{ index: 0, choice: "cut" }, { index: 1, choice: "keep" }], applyWhenDone: true }));
+    choices: [{ index: 0, choice: "cut" }, { index: 1, choice: "keep" }], applyWhenDone: false }));
   expect(editsColumn().querySelector(".simple-pass-ok")).toBeNull();
-  // Scarlet then asks about another cut. The engine takes the schedule back, and the pass waits for the editor again.
   await event(d => ({ ...d, changes: d.changes.map(c => c.id === "chg_ready" ? { ...c, applyWhenDone: undefined, cutAssessments: [...c.cutAssessments!,
     { index: 2, start: 598, end: 602.5, verdict: "ask" as const, reason: "The corrected image-input take belongs here." }] } : c) }));
   expect(waitingCount()).toBe("1 needs you");
@@ -3399,11 +3407,13 @@ it.each(["saved", "another call", "unchecked part", "failed"] as const)("uses th
     await reviewCalls();
     expect(call().querySelector(".edit-card-title")?.textContent).toBe(STAGED[1]!.reason);
   } else {
+    expect(approve).not.toHaveBeenCalled();
+    await approveCuts();
     expect(approve.mock.calls).toEqual([["chg_ready_part2", undefined, [0, 2]]]);
   }
 });
 
-it("applies a pass by itself once a request about a decided cut ends with nothing new, though it began while the last call was being saved", async () => {
+it("allows explicit approval once a request about a decided cut ends with nothing new, though it began while the last call was being saved", async () => {
   const { save } = finishedPass();
   idle();
   const approve = vi.fn().mockResolvedValue({ outcome: "applied" });
@@ -3426,6 +3436,8 @@ it("applies a pass by itself once a request about a decided cut ends with nothin
   await event(d => ({ ...d, tasks: d.tasks.map(t => t.id === note.id ? { ...t, state: "cancelled" as const } : t),
     changes: d.changes.map(c => c.id === "chg_ready" ? { ...c, state: "ready" as const } : c) }));
   await act(async () => {});
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve.mock.calls).toEqual([["chg_ready", undefined, []]]);
 });
 
@@ -3444,6 +3456,8 @@ it("keeps the last call's decision made while the pass's cut list loads, and app
   await release();
   await act(async () => {});
   // With the list in, the pass goes in with the skipped footage kept.
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve.mock.calls).toEqual([["chg_ready", undefined, [0]]]);
 });
 
@@ -5061,6 +5075,8 @@ it("waits for a staged revision to finish while the editor decides the other cal
   await reviewCalls();
   expect(call().querySelector(".edit-card-title")?.textContent).toBe("Starts in the pause.");
   await press("k");
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledWith("chg_revised", undefined, []);
 });
 
@@ -5217,6 +5233,8 @@ it("says why ⌘Z can't take back a call once its pass has gone in, and leaves t
   await press("k");
   await press("k");
   await act(async () => {});
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledWith("chg_ready", undefined, []);
   await event(d => ({ ...d, changes: d.changes.map(c => c.id === "chg_ready" ? { ...c, state: "approved" as const, appliedVersion: c.toVersion } : c) }));
   // The pass is in the video with every cut of it: ⌘Z says so in the timeline's bottom row, and takes nothing else back.
@@ -8468,11 +8486,9 @@ it("opens the request's flagged edit after its last call, where need you still c
   await press("k");
   await press("k");
   expect([call().querySelector(".edit-card-count")?.textContent, needYou()]).toEqual(["Cut 0:11", "2 need you"]);
-  // The last call schedules the pass, since Scarlet is still on it. The flagged edit still waits, so it opens in the
-  // call's place: the card doesn't close on "1 needs you".
   await press("k");
   await act(async () => {});
-  expect(save).toHaveBeenLastCalledWith("chg_ready", expect.objectContaining({ applyWhenDone: true }));
+  expect(save).toHaveBeenLastCalledWith("chg_ready", expect.objectContaining({ applyWhenDone: false }));
   expect(container.querySelector('[aria-label="Call"]')).toBeNull();
   // Its card opens without a counter, and the box names it by its time, as its line in the chat does.
   expect([editPanel()?.querySelector(".edit-card-title")?.textContent, cardCount(), needYou()]).toEqual([CHECK, undefined, "1 needs you"]);
@@ -8549,9 +8565,10 @@ it("leaves the flagged edit open and playing when the last call applies the pass
   await reviewCalls();
   await press("k");
   await press("k");
-  // The pass has finished, so its last call applies it. The flagged edit opens at once, while the pass applies.
   await press("k");
   await act(async () => {});
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledWith("chg_ready", undefined, []);
   expect([editPanel()?.querySelector(".edit-card-title")?.textContent, cardCount()]).toEqual([CHECK, undefined]);
   // Applied, the edit is still open and nothing pauses it.
@@ -8577,6 +8594,8 @@ it("lists nothing new to decide while the pass goes in after its last call, and 
   await press("k");
   await press("k");
   await press("k");
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledTimes(1);
   // The count drops with the last press, and the pass's own request doesn't take that call's place.
   expect([requests(), heading()]).toEqual([others, waited - 3]);
@@ -8600,6 +8619,8 @@ it("plays the video on that the editor started after the last call, when the pas
   await press("k");
   await act(async () => {});
   // No other edit waits, so the last call closed its card, paused. The editor watches on while the pass is being applied.
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledWith("chg_ready", undefined, []);
   expect([openHead(), player.isPlaying()]).toEqual([null, false]);
   await act(async () => player.play());
@@ -9775,7 +9796,7 @@ it("logs which call a shortcut decided or stepped to, by its number and time, ne
 
 it("says the pass's cuts couldn't be loaded instead of applying without them, and asks for them again", async () => {
   flagged();
-  // Both calls were made in an earlier session, so the pass goes in by itself once its cut list is in.
+  // Earlier choices still require explicit approval.
   data = { ...data, changes: data.changes.map(c => c.id === "chg_ready" ? { ...c, cutChoices: [
     { index: 1, start: 230, end: 233, choice: "cut" as const }, { index: 2, start: 598, end: 602.5, choice: "keep" as const }] } : c) };
   const review = { cuts: [0, 1, 2].map(i => ({ at: i, removed: { start: i, end: i + 1 }, beforeClip: 0 })),
@@ -9789,9 +9810,11 @@ it("says the pass's cuts couldn't be loaded instead of applying without them, an
   // Without the list nothing would be put back, so the skipped cut would apply with the rest. It says why it didn't
   // apply, and asks for the list again, so Retry works.
   expect(approve).not.toHaveBeenCalled();
-  expect([...turnFor("chg_ready").querySelector('[role="alert"]')!.childNodes].map(node => node.textContent)).toEqual(["Couldn’t load this pass’s cuts: The engine is restarting.", "Retry"]);
+  expect(container.querySelector(".simple-banner [role=alert]")?.textContent).toContain("The engine is restarting.");
+  await click(container.querySelector(".simple-banner button")!);
   expect(cuts).toHaveBeenCalledTimes(2);
-  await click(buttonIn(turnFor("chg_ready"), "Retry")!);
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledWith("chg_ready", undefined, [2]);
 });
 
@@ -12136,6 +12159,8 @@ it("keeps an unchecked cut open across manual edge saves until Done, even when t
   expect(revise.mock.calls.map(([id]) => id)).toEqual(["chg_ready", "chg_ready_moved"]);
   await click(buttonIn(call(), "Done")!);
   expect(save).toHaveBeenCalledWith("chg_ready_moved_moved", expect.objectContaining({ choices: [{ index: 0, choice: "cut" }] }));
+  expect(approve).not.toHaveBeenCalled();
+  await approveCuts();
   expect(approve).toHaveBeenCalledOnce();
   expect(call()).toBeNull();
 });

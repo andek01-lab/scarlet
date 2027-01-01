@@ -45,3 +45,7 @@ Manual is the default. AI guidance changes the suggested steps and links without
 ## Production workflow (December 31, 2026)
 
 Manual mode keeps the workspace available without starting Andy work. Switching to AI enables dialogue analysis on prepared speech for the current source or video. The editor can disable it or opt into subsequent B-roll analysis for the video. Analysis shows progress, cancellation, retry and cached suggestions. Stage checks never approve timeline changes. After the last call the editor approves the cut set separately. The original conversation, player, media, transcript and export controls stay in place.
+
+## Production workspace (January 1, 2027)
+
+Keep the seven-stage menu above the editor. Show the selected stage, production profile, ready sources, manual and Andy tasks, and a direct action. Keep the existing resizable rails, player and timeline. Finishing links to captions, picture, transitions and chat. Review opens the video and records opening and ending, framing, captions and sound checks for this version only. The existing export sheet owns the output settings and native destination picker.

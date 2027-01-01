@@ -49,3 +49,7 @@ With ElevenLabs Live dictation enabled in Media, after a workspace switch, only 
 ## B-roll (2026-12-31)
 
 Shot suggestions use the B-roll label in both languages. Show the description in the selected interface language and preserve the original transcript. Accepting a linked suggestion adds a B-roll marker.
+
+## Production workspace (January 1, 2027)
+
+Keep the expandable Andy AI panel below every production stage. The project and mix, profile and stage stay visible when collapsed. Andy handles dialogue suggestions, B-roll and shot queries. The task history follows the mix across stages. Open project conversations for general editing requests, preserving the current thread and composer. Choosing proposals leaves the video intact until the editor explicitly applies the selection and confirms in the native dialog.
