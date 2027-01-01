@@ -141,10 +141,11 @@ it("keeps a bounded history and ignores invalid stored requests", () => {
 
 it("shares Andy results between stages without submitting another job or applying changes", async () => {
   const render = (stage: string) => act(async () => root.render(<AndyReview
-    dock={{ stage, profile: "Shorts", history: "test-08e" }}
+    dock={{ stage, profile: "Shorts", history: "test-08e",
+      describe: (saved, profile) => [saved === "analyse" ? "Analizy" : saved, profile].join(" · ") }}
     context={{ scope: "scope-08e", version: "v1", revision: "media" }}
     words={words} seek={seek} format={String} target={target} />));
-  await render("Analizy");
+  await render("analyse");
   request.mockResolvedValueOnce({ status: "complete", items: [
     { kind: "highlight", text: "Woda", start: 2, end: 3 },
     { kind: "chapter", text: "Las", start: 4, end: 5 },

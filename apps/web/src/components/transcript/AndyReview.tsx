@@ -42,7 +42,7 @@ export function historyEntries(raw: string | null): Entry[] {
 
 export function AndyReview({ target, words, seek, format, context, dock, resultsHost }: {
   resultsHost?: HTMLDivElement | null;
-  dock?: { stage: string; profile: string; history: string };
+  dock?: { stage: string; profile: string; history: string; describe?: (stage: string, profile: string) => string };
   context?: { scope: string; version: string; revision: string };
   target?: Target;
   words: MappedWord[]; seek(time: number): void; format(time: number): string;
@@ -215,7 +215,7 @@ export function AndyReview({ target, words, seek, format, context, dock, results
           filter(undefined);
           setOpen(true);
         }}>
-        {row.stage} · {row.profile} · {row.query ?? uiText("Dialog", "Dialogue")}{row.query === "" && "B-roll"}
+        {dock.describe?.(row.stage, row.profile) ?? [row.stage, row.profile].join(" · ")} · {row.query ?? uiText("Dialog", "Dialogue")}{row.query === "" && "B-roll"}
         {" · "}{row.version !== context?.version ? uiText("Inna wersja", "Other version") :
           row.status === "complete" ? "✓" : row.status === "running" ? "…" : messages[row.status]}
       </button>)}

@@ -3,7 +3,7 @@ import { timelineDuration } from "@scarlet/timeline";
 import { clock } from "../../lib/format";
 import { AndyReview } from "../../components/transcript/AndyReview";
 import { profileNames, ProfileSettings } from "./ProfileSettings";
-import { preferences, presets, profileKey, recommend, type Id, type Plan } from "./profiles";
+import { ids, preferences, presets, profileKey, recommend, type Id, type Plan } from "./profiles";
 import { useEffect, useRef, useState } from "react";
 import { useExportStatus, useExportWarning } from "../../components/review/ExportMenuItem";
 import { uiText as t } from "../../lib/language";
@@ -12,12 +12,20 @@ import { useAnalysis, type Inputs } from "./useAnalysis";
 import { actionsFor, stages, workflow, type Stage, type Facts, type Decision } from "./workflow";
 import "./production.css";
 
-const names = {
-  import: t("Import", "Import"), prepare: t("Przygotowanie", "Preparation"),
-  analyse: t("Analizy", "Analysis"), edit: t("Montaż", "Editing"),
-  finish: t("Wykończenie", "Finishing"), check: t("Kontrola", "Review"),
-  export: t("Eksport", "Export"),
+const stageNames: Record<Stage, [string, string]> = {
+  import: ["Import", "Import"], prepare: ["Przygotowanie", "Preparation"],
+  analyse: ["Analizy", "Analysis"], edit: ["Montaż", "Editing"],
+  finish: ["Wykończenie", "Finishing"], check: ["Kontrola", "Review"],
+  export: ["Eksport", "Export"],
 };
+const names = Object.fromEntries(stages.map(stage => [stage, t(...stageNames[stage])])) as Record<Stage, string>;
+function describeTask(step: string, savedProfile: string) {
+  const stageId = stages.find(s => s === step || stageNames[s].includes(step));
+  const profileId = ids.find(p => p === savedProfile || profileNames[p] === savedProfile);
+  const title = profileId ? profileNames[profileId] :
+    ["default", "Default", "Domyślny"].includes(savedProfile) ? t("Domyślny", "Default") : savedProfile;
+  return [stageId ? names[stageId] : step, title].join(" · ");
+}
 const states = {
   done: t("Ukończono", "Complete"), busy: t("W toku", "In progress"),
   ready: t("Dostępne", "Available"), optional: t("Opcjonalne", "Optional"),
@@ -167,7 +175,8 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
         <button type="button" onClick={() => onAction(inSource ? "film" : "media")}>{inSource ? labels.film : labels.media}</button>
       </div>}
       <AndyReview resultsHost={chosen === "edit" && expanded && !chatOpen && canEdit && run.words.length ? proposals : null}
-        dock={{ stage: names[current], profile, history: key + "/andy/" + (branchId ?? branch) }}
+        dock={{ stage: current, profile: id ?? "default", history: key + "/andy/" + (branchId ?? branch),
+          describe: describeTask }}
         words={pauseAnalysis || !run.local ? [] : run.words} seek={seek} format={clock}
         context={{ scope, version: run.token, revision: run.revision }}
         target={canEdit && timeline ? { projectId, branch, branchId, version, duration: timelineDuration(timeline) } : undefined} />
