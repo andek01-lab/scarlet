@@ -1,12 +1,18 @@
 import { expect, it } from "vitest";
-import { workflow, stages, type Facts, type Guide } from "./workflow";
+import { workflow, stages, tabs, tabFor, type Facts, type Guide } from "./workflow";
 
 const empty: Facts = { files: 0, ready: 0, importing: false, issue: false, film: false,
   pending: 0, working: false, exported: false, exporting: false, interrupted: false };
 const guide: Guide = { ai: false, suggestAnalysis: true, suggestFinish: true };
 const sources = { ...empty, files: 2, ready: 1 };
 const film = { ...sources, film: true };
-it("covers all seven stages and permits editing while another file is preparing", () => {
+it("keeps finishing in Editing and the film checklist in Export", () => {
+  expect(tabs).toEqual(["import", "prepare", "analyse", "edit", "export"]);
+  expect(tabFor("finish", 0)).toBe("edit");
+  expect(tabFor("check", 0)).toBe("export");
+  expect(tabFor("check", 1)).toBe("edit");
+});
+it("covers all seven tasks and permits editing while another file is preparing", () => {
   expect(Object.keys(workflow(empty, guide).status)).toEqual(stages);
   expect(workflow(empty, guide).next).toBe("import");
   expect(workflow({ ...sources, ready: 0 }, guide).next).toBe("prepare");

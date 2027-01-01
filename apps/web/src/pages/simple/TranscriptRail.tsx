@@ -11,9 +11,8 @@ export const TRANSCRIPT_RAIL_MIN = 260;
 
 type TranscriptPaneProps = Parameters<typeof TranscriptPane>[0];
 
-/** Editing keeps the transcript between proposals and playback. Other stages use the right rail. */
-export function TranscriptRail({ editingStage = false, compact, paneKey, draft, displayClock, source, beside = "simple-chat", onSeek, onAsk, onClose }: {
-  editingStage?: boolean;
+/** Keep the transcript on the right so the player remains between the two resizable rails. */
+export function TranscriptRail({ compact, paneKey, draft, displayClock, source, beside = "simple-chat", onSeek, onAsk, onClose }: {
   compact: boolean;
   /** The file picked in Media, or the version of the video the editor is on: another one opens a new pane, a save doesn't. */
   paneKey: string | null | undefined;
@@ -26,7 +25,7 @@ export function TranscriptRail({ editingStage = false, compact, paneKey, draft, 
   onAsk: TranscriptPaneProps["onAsk"];
   onClose: () => void;
 }) {
-  return <ChatRail compact={compact} id="simple-transcript" className={editingStage ? "simple-transcript-rail production-transcript" : "simple-transcript-rail"} label="Transcript" side={editingStage ? "left" : "right"} resizes="transcript"
+  return <ChatRail compact={compact} id="simple-transcript" className="simple-transcript-rail" label="Transcript" side="right" resizes="transcript"
     storageKey="scarlet.simpleTranscriptWidth" initialWidth={transcriptRailWidth} minWidth={TRANSCRIPT_RAIL_MIN} maxWidth={available => available * 0.4} beside={beside}>
     {/* Headed as the chat is: its name, and the × that closes it. */}
     <header className="simple-header" data-tauri-drag-region="deep"><h1 title={source?.name}>Transcript{source && <span className="simple-header-sub"> · {source.name}</span>}</h1>

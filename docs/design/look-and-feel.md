@@ -37,3 +37,7 @@ Projects shows each full frame on black in both List and Grid (2026-12-12). List
 ## Production workspace (January 1, 2027)
 
 Use blue for processing, amber for decisions, green for completion, violet for skipped work and red for issues. Keep visible text or symbols alongside colour. Allow scrolling within the stage and resizing the lower task panel.
+
+## January 1, 2027 · 08E FIX-01
+
+Use green for completion, blue for work in progress, amber for decisions, violet for skipped work and red for errors.

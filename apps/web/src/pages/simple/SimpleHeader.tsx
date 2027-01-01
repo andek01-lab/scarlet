@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { activeDevice } from "../../lib/client";
 import { isDesktop } from "../../lib/desktop";
 import { useProblemReport } from "../../lib/problemReportStore";
@@ -26,6 +27,7 @@ import { ProjectUsageButton } from "./ProjectUsageButton";
 import type { Panel } from "./types";
 
 interface SimpleHeaderProps {
+  toolsHost?: HTMLElement | null;
   projectName: string;
   importing: number;
   /** The files that didn't import, in a few words. */
@@ -50,16 +52,7 @@ interface SimpleHeaderProps {
  */
 export function SimpleHeader(props: SimpleHeaderProps) {
   const desk = useContext(ProjectDeskContext);
-  // The window moves by its headings: on macOS there is no title bar of its own (lib/titleBar.ts).
-  return <header className="simple-header" data-tauri-drag-region="deep">
-    {props.backToEdits
-      ? <button type="button" className="btn-icon simple-back simple-back-labeled conversation-back" onClick={props.backToEdits} title="Back to Edits (Esc)" aria-label="Back to Edits">
-          <span className="rotate-180 inline-flex"><Icon name="arrow" size={16} /></span>
-          <span className="simple-back-label">Edits</span>
-        </button>
-      : <Link to="/" className="btn-icon simple-back" onClick={() => { desk?.leavingForLibrary(); player.pause(); }} title="Projects" aria-label="Projects">
-          <span className="rotate-180 inline-flex"><Icon name="arrow" size={16} /></span></Link>}
-    {/* Model and Media mark their own buttons; Export and Learnings bubble onto ⋯ while the menu is closed. */}
+  const tools = (
     <div className="simple-tools">
       <ConnectionTool />
       <ComputerProblems />
@@ -71,6 +64,18 @@ export function SimpleHeader(props: SimpleHeaderProps) {
       <MediaButton importProblem={props.importProblem} onOpen={() => props.setPanel(p => p === "media" ? null : "media")} />
       <MoreMenu {...props} />
     </div>
+  );
+  // The window moves by its headings: on macOS there is no title bar of its own (lib/titleBar.ts).
+  return <header className="simple-header" data-tauri-drag-region="deep">
+    {props.backToEdits
+      ? <button type="button" className="btn-icon simple-back simple-back-labeled conversation-back" onClick={props.backToEdits} title="Back to Edits (Esc)" aria-label="Back to Edits">
+          <span className="rotate-180 inline-flex"><Icon name="arrow" size={16} /></span>
+          <span className="simple-back-label">Edits</span>
+        </button>
+      : <Link to="/" className="btn-icon simple-back" onClick={() => { desk?.leavingForLibrary(); player.pause(); }} title="Projects" aria-label="Projects">
+          <span className="rotate-180 inline-flex"><Icon name="arrow" size={16} /></span></Link>}
+    {/* Model and Media mark their own buttons; Export and Learnings bubble onto ⋯ while the menu is closed. */}
+    {props.toolsHost ? createPortal(tools, props.toolsHost) : tools}
   </header>;
 }
 
@@ -136,7 +141,6 @@ function MoreMenu({ projectName, menuSays, toLearn, transcript, escClosesTranscr
       </MenuItem>
       <MenuItem onClick={() => { close(); setPanel("transitions"); }}><Icon name="transitions" />Transitions</MenuItem>
       <div role="separator" className="my-1 border-t border-line" />
-      <MenuItem onClick={() => { close(); useUiStore.getState().setProjectSettingsOpen(true); }}><Icon name="monitor" />Project settings</MenuItem>
       <MenuItem to={skillConflict ? "/settings/skills" : "/settings"} onClick={close} title={skillConflict} description={settingsShortcut}>
         <Icon name="settings" />App settings
         <MenuShortcut label={settingsShortcut} />

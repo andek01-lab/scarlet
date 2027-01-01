@@ -41,7 +41,10 @@ function selectedReply(input: HTMLTextAreaElement | null, threadId: string): Sel
   // Other conversations stay mounted, including while their project is covered.
   const turn = reply.closest<HTMLElement>(".simple-turn");
   const chat = reply.closest(".simple-chat");
-  if (turn?.dataset.thread !== threadId || !chat || chat.closest(".simple-thread") !== input?.closest(".simple-thread")) return;
+  if (turn?.dataset.thread !== threadId || !chat || !input) return;
+  const workspace = chat.closest("[data-workspace]");
+  const docked = workspace && input.closest(".andy-composer") && input.closest("[data-workspace]") === workspace;
+  if (!docked && chat.closest(".simple-thread") !== input.closest(".simple-thread")) return;
   if (!text) return;
   const rect = range.getBoundingClientRect();
   const box = chat.getBoundingClientRect();

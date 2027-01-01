@@ -109,7 +109,7 @@ describe("the workspace and its column of edits", () => {
     await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
     await act(async () => {});
     const workingToggle = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Working"))!;
+      .find(b => b.dataset.railSection === "working")!;
     if (workingToggle.getAttribute("aria-expanded") !== "true") await act(async () => workingToggle.click());
     return [...container.querySelectorAll<HTMLLIElement>('.review-sec-body[aria-label="Working"] ol > li')];
   }
@@ -416,12 +416,12 @@ describe("the workspace and its column of edits", () => {
     const working = container.querySelector('.review-sec-body[aria-label="Working"]')!;
     expect(working.textContent).toContain(original.instruction);
     await act(async () => finish());
-    expect(working.previousElementSibling?.textContent).toBe("Working1");
+    expect(working.previousElementSibling?.textContent).toBe("AI progress1");
     expect(working.querySelector('[data-run="repair"][data-working="busy"]')?.textContent).toContain(original.instruction);
     expect(working.querySelector(".review-work-elapsed-time")?.textContent).toBe("1m 15s");
     expect(working.querySelector(".simple-stop")?.getAttribute("aria-label")).toBe("Stop " + repair.instruction);
     await act(async () => useProjectStore.setState({ current: { ...current, tasks: [original, { ...repair, state: "done" }] } }));
-    expect(working.previousElementSibling?.textContent).toBe("Working0");
+    expect(working.previousElementSibling?.textContent).toBe("AI progress0");
   });
 
   it("keeps a revision in Working after another request takes its graphic out of the video, beside an answer still to read", async () => {
@@ -447,7 +447,7 @@ describe("the workspace and its column of edits", () => {
     await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
     const working = container.querySelector('.review-sec-body[aria-label="Working"]')!;
     const answer = () => container.querySelector(".review-rail-list .conversation-row")?.textContent;
-    expect(working.previousElementSibling?.textContent).toBe("Working1");
+    expect(working.previousElementSibling?.textContent).toBe("AI progress1");
     expect(working.textContent).toContain(title.label);
     expect(answer()).toContain(asked.instruction);
     // The cut without the title card lands while Scarlet is still on it.
@@ -455,11 +455,11 @@ describe("the workspace and its column of edits", () => {
     const cut = { ...current, project: { ...current.project, head: "v_without_title" }, timeline: { ...current.timeline!, version: "v_without_title" } };
     await act(async () => useProjectStore.setState({ current: cut }));
     expect(working.textContent).not.toContain(title.label);
-    expect(working.previousElementSibling?.textContent).toBe("Working1");
+    expect(working.previousElementSibling?.textContent).toBe("AI progress1");
     expect(working.textContent).toContain(original.instruction);
     expect(answer()).toContain(asked.instruction);
     await act(async () => useProjectStore.setState({ current: { ...cut, tasks: [original, asked, { ...revision, state: "done" }] } }));
-    expect(working.previousElementSibling?.textContent).toBe("Working0");
+    expect(working.previousElementSibling?.textContent).toBe("AI progress0");
   });
 
   it("keeps Scarlet’s work on an edit in Working once the edit is rejected, also beside a question about another edit", async () => {
@@ -492,13 +492,13 @@ describe("the workspace and its column of edits", () => {
     const saved = { ...current, project: { ...current.project, head: "v_back" }, timeline: { ...current.timeline!, version: "v_back" },
       changes: [made, back], tasks: [original, { ...reject, changeIds: [back.id] }] };
     await act(async () => useProjectStore.setState({ current: saved }));
-    expect(headings()).toEqual(["Needs review0", "Working1", "Done2"]);
+    expect(headings()).toEqual(["Needs review0", "AI progress1", "Change history2"]);
     expect(working.textContent).toContain(original.instruction);
     await act(async () => useProjectStore.setState({ current: { ...saved, tasks: [...saved.tasks, asking] } }));
-    expect(headings()).toEqual(["Needs review1", "Working1", "Done1"]);
+    expect(headings()).toEqual(["Needs review1", "AI progress1", "Change history1"]);
     expect(working.textContent).toContain(original.instruction);
     await act(async () => useProjectStore.setState({ current: { ...saved, tasks: [original, { ...reject, state: "done" }, asking] } }));
-    expect(headings()).toEqual(["Needs review1", "Working0", "Done1"]);
+    expect(headings()).toEqual(["Needs review1", "AI progress0", "Change history1"]);
   });
 
   it("lists in Working what the editor asks about a call they decided, whose row stays in Done", async () => {
@@ -519,9 +519,9 @@ describe("the workspace and its column of edits", () => {
     useProjectStore.setState({ current: { ...data, changes: [pass], tasks: [original, again], notes: [] } });
     await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
     const headings = () => [...container.querySelectorAll(".review-rail .review-sec")].map(heading => heading.textContent);
-    expect(headings()).toEqual(["Needs review0", "Working1", "Done1"]);
+    expect(headings()).toEqual(["Needs review0", "AI progress1", "Change history1"]);
     await act(async () => useProjectStore.setState({ current: { ...useProjectStore.getState().current!, tasks: [original, { ...again, state: "done" }] } }));
-    expect(headings()).toEqual(["Needs review0", "Working0", "Done1"]);
+    expect(headings()).toEqual(["Needs review0", "AI progress0", "Change history1"]);
   });
 
   it("keeps questions available without counting conversations as completed edits while the first lists load", async () => {
@@ -539,9 +539,9 @@ describe("the workspace and its column of edits", () => {
     const rail = container.querySelector(".review-rail")!;
     const done = rail.querySelector(".review-rail-foot > .review-sec:last-of-type")!;
     expect(rail.querySelector(".review-rail-list .conversation-row")).not.toBeNull();
-    expect(done.textContent).toBe("Done");
+    expect(done.textContent).toBe("Change history");
     await act(async () => finish());
-    expect(done.textContent).toBe("Done3");
+    expect(done.textContent).toBe("Change history3");
   });
 
   it.each(["undo conflict", "ordinary stop"])("keeps a saved revision in its conversation after an %s", async reason => {
@@ -665,7 +665,7 @@ describe("the workspace and its column of edits", () => {
         useHostsStore.setState({ hosts: db.hosts });
         useProjectStore.setState({ createTask });
       });
-      await act(async () => container.querySelector<HTMLButtonElement>("#conversation-panel .composer-send")!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>(".andy-dock .composer-send")!.click());
       expect(createTask).toHaveBeenCalledWith(PRJ, expect.objectContaining({
         context: expect.objectContaining({ threadId: task.id, changeId: pass.id, cutIndex: 0, time: 4, end: 5 }),
       }));
@@ -721,7 +721,7 @@ describe("the workspace and its column of edits", () => {
     const later = { ...task, id: "another", context: { threadId: task.id }, createdAt: "2026-11-23T10:00:00.000Z",
       question: "Which music?", questionChoices: ["Upbeat", "Calm"] };
     await act(async () => useProjectStore.setState({ current: { ...data, tasks: [task, later], changes: [], notes: [] } }));
-    const composer = container.querySelector("#conversation-panel .composer-input")!;
+    const composer = container.querySelector(".andy-dock .composer-input")!;
     expect(composer.closest("[hidden]")).toBeNull();
     expect(composer.querySelector(".composer-ask-text")?.textContent).toBe(task.question);
     const choices = [...composer.querySelectorAll<HTMLButtonElement>(".composer-ask-choice")];
@@ -738,10 +738,10 @@ describe("the workspace and its column of edits", () => {
     await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
     const row = container.querySelector<HTMLButtonElement>(".conversation-row")!;
     await act(async () => row.click());
-    const clearQuestion = () => container.querySelector<HTMLButtonElement>("#conversation-panel .composer-ask-clear")!.click();
+    const clearQuestion = () => container.querySelector<HTMLButtonElement>(".andy-dock .composer-ask-clear")!.click();
     await act(async () => clearQuestion());
     await act(async () => {
-      container.querySelector("#simple-chat textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+      container.querySelector(".andy-dock textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
     });
     expect(container.querySelector<HTMLElement>("#conversation-panel")?.hidden).toBe(false);
     await act(async () => useUiStore.getState().setAgentDraft("My unfinished answer"));
@@ -751,7 +751,7 @@ describe("the workspace and its column of edits", () => {
     expect(useUiStore.getState().agentDraft).toBe("");
     await act(async () => row.click());
     expect(useUiStore.getState().agentDraft).toBe("My unfinished answer");
-    expect(container.querySelector("#conversation-panel .composer-ask-text")?.textContent).toBe(task.question);
+    expect(container.querySelector(".andy-dock .composer-ask-text")?.textContent).toBe(task.question);
   });
 
   it("keeps a failed model’s queued edits visible and offers Resume without stopping the project", async () => {
@@ -762,7 +762,7 @@ describe("the workspace and its column of edits", () => {
     await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
     expect(container.querySelector(".queue-paused")?.textContent).toContain("repeated failures");
     const working = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(button => button.textContent?.startsWith("Working"))!;
+      .find(button => button.dataset.railSection === "working")!;
     if (working.getAttribute("aria-expanded") !== "true") await act(async () => working.click());
     expect(container.querySelector(".review-work-step")?.textContent).toBe("On hold");
     const resume = container.querySelector<HTMLButtonElement>(".queue-editing-action")!;
@@ -803,13 +803,13 @@ describe("the workspace and its column of edits", () => {
     expect(resume().closest("#conversation-panel")).toBeNull();
     await click(".review-rail-list .conversation-row");
     expect(resume().closest("#conversation-panel")).toBeTruthy();
-    expect(container.querySelector("#conversation-panel .composer-ask-text")?.textContent).toBe(task.question);
-    await click("#conversation-panel .composer-ask-clear");
+    expect(container.querySelector(".andy-dock .composer-ask-text")?.textContent).toBe(task.question);
+    await click(".andy-dock .composer-ask-clear");
     expect(container.querySelector<HTMLElement>("#simple-review-rail")?.hidden).toBe(false);
     await act(async () => {
-      container.querySelector("#simple-chat textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+      container.querySelector(".andy-dock textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
     });
-    expect(container.querySelector("#conversation-panel .composer-ask-text")?.textContent).toBe(task.question);
+    expect(container.querySelector(".andy-dock .composer-ask-text")?.textContent).toBe(task.question);
     await click('[aria-label="Back to Edits"]');
     expect(document.activeElement).toBe(container.querySelector(".review-rail-list .conversation-row"));
     expect(resume().closest("#conversation-panel")).toBeNull();
@@ -879,7 +879,7 @@ describe("the workspace and its column of edits", () => {
       .map(el => el.textContent);
     expect(order()).toEqual(["Dialogue", "Pacing", "Titles", short, answer.text, "Final check", "Reading your answer"]);
     expect(panel.querySelectorAll(".run-stop")).toHaveLength(1);
-    expect(panel.querySelector(".composer-ask")).toBeNull();
+    expect(container.querySelector(".andy-dock .composer-ask")).toBeNull();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     await click("#conversation-panel .answered-question");
     expect(toggle().textContent).toBe(question.text);
@@ -941,8 +941,8 @@ describe("the workspace and its column of edits", () => {
     expect(panel.hidden).toBe(true);
     await act(async () => container.querySelector<HTMLButtonElement>(".conversation-item .conversation-chat button")!.click());
     expect(panel.hidden).toBe(false);
-    expect(panel.querySelector(".composer-ask-text")).toBeNull();
-    expect(panel.querySelector(".composer-destination")?.textContent).toContain(question.context.message);
+    expect(container.querySelector(".andy-dock .composer-ask-text")).toBeNull();
+    expect(container.querySelector(".andy-dock .composer-destination")?.textContent).toContain(question.context.message);
     const order = () => [...panel.querySelectorAll(".unit[data-run]")].map(el => el.getAttribute("data-run"));
     await act(async () => update(first, question, follow));
     expect(order()).toEqual([first.id, question.id, follow.id]);
@@ -956,7 +956,7 @@ describe("the workspace and its column of edits", () => {
 
     const asking = { ...question, id: "which", state: "waiting_for_user" as const, question: "Which demos?" };
     await act(async () => update(first, asking));
-    expect(panel.querySelector(".composer-ask-text")?.textContent).toBe(asking.question);
+    expect(container.querySelector(".andy-dock .composer-ask-text")?.textContent).toBe(asking.question);
   });
 
   describe("conversation continuity", () => {
@@ -1001,7 +1001,7 @@ describe("the workspace and its column of edits", () => {
     }
 
     const quoteAction = () => document.querySelector<HTMLButtonElement>("[data-quote-selection]");
-    const quote = () => container.querySelector(panel + " .reply-quote p")?.textContent;
+    const quote = () => container.querySelector(".andy-dock .reply-quote p")?.textContent;
     const selectWords = (words: string, through?: string) => act(async () => {
       const walker = document.createTreeWalker(container.querySelector(panel + " .conversation-turn:not([hidden])")!, NodeFilter.SHOW_TEXT);
       const find = (words: string) => {
@@ -1059,20 +1059,20 @@ describe("the workspace and its column of edits", () => {
         await act(async () => button.click());
         expect(quoteAction()).toBeNull();
         expect(quote()).toBe("three more");
-        expect(document.activeElement).toBe(container.querySelector(panel + " textarea"));
+        expect(document.activeElement).toBe(container.querySelector(".andy-dock textarea"));
         expect(useUiStore.getState().agentDraft).toBe(draft);
       };
       await pick();
-      await click(panel + ' [aria-label="Remove quote"]');
+      await click('.andy-dock [aria-label="Remove quote"]');
       expect(quote()).toBeUndefined();
       expect(useUiStore.getState().agentDraft).toBe(draft);
       await pick();
       expect(createTask).not.toHaveBeenCalled();
       createTask.mockRejectedValueOnce(new Error("Please retry"));
-      await click(panel + " .composer-send");
+      await click(".andy-dock .composer-send");
       expect(quote()).toBe("three more");
       expect(useUiStore.getState().agentDraft).toBe(draft);
-      await click(panel + " .composer-send");
+      await click(".andy-dock .composer-send");
       expect(createTask).toHaveBeenLastCalledWith(PRJ, expect.objectContaining({
         instruction: "Add them\n\nFrom Scarlet’s reply\n> three more", context: expect.objectContaining({ threadId: first.id }),
       }));
@@ -1136,7 +1136,7 @@ describe("the workspace and its column of edits", () => {
       const { answerTask, createTask } = await start([{ ...answer, summary: "Try these.\nTrim at 0:30." }, trim]);
       await click(row);
       await selectWords("Try these");
-      const input = container.querySelector<HTMLTextAreaElement>(panel + " textarea")!;
+      const input = container.querySelector<HTMLTextAreaElement>(".andy-dock textarea")!;
       await act(async () => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "l", ctrlKey: true, bubbles: true, cancelable: true }));
       });
@@ -1145,7 +1145,7 @@ describe("the workspace and its column of edits", () => {
       await type("Just the first one");
       await selectWords("Try these.\nTrim at 0:30.");
       await act(async () => quoteAction()!.click());
-      await click(panel + " .composer-send");
+      await click(".andy-dock .composer-send");
       expect(answerTask.mock.calls[0]?.slice(0, 3)).toEqual([
         trim.id, "Just the first one\n\nFrom Scarlet’s reply\n> Try these.\n> Trim at 0:30.", undefined,
       ]);
@@ -1172,7 +1172,7 @@ describe("the workspace and its column of edits", () => {
       await click(".conversation-pending");
       expect(quote()).toBeUndefined();
       await type("Five seconds");
-      await click(panel + " .composer-send");
+      await click(".andy-dock .composer-send");
       expect(answerTask.mock.calls[0]?.slice(0, 2)).toEqual([trim.id, "Five seconds"]);
       await update([answer]);
       expect(quote()).toBe("three more");
@@ -1184,7 +1184,7 @@ describe("the workspace and its column of edits", () => {
       const words = "Also lower the music";
       await type(words);
       await update([answer, trim]);
-      expect(container.querySelector(panel + " textarea")?.getAttribute("placeholder")).toBe("Ask a follow-up…");
+      expect(container.querySelector(".andy-dock textarea")?.getAttribute("placeholder")).toBe("Ask a follow-up…");
       expect(container.querySelector(".conversation-pending")?.textContent).toContain(trim.question);
       expect(container.querySelector(panel + " .unit-answer")).toBeNull();
       if (action === "answer first") {
@@ -1192,12 +1192,12 @@ describe("the workspace and its column of edits", () => {
         expect(useUiStore.getState().agentDraft).toBe("");
         expect(container.querySelector(".composer-ask-text")?.textContent).toBe(`${trim.question} 0:10`);
         await type("Five seconds");
-        await click(panel + " .composer-send");
+        await click(".andy-dock .composer-send");
         expect(answerTask.mock.calls[0]?.slice(0, 2)).toEqual([trim.id, "Five seconds"]);
         await update([answer]);
         expect(useUiStore.getState().agentDraft).toBe(words);
       } else {
-        await click(panel + " .composer-send");
+        await click(".andy-dock .composer-send");
         expect(answerTask).not.toHaveBeenCalled();
         expect(createTask).toHaveBeenCalledWith(PRJ, expect.objectContaining({
           instruction: words, context: expect.objectContaining({ threadId: first.id }),
@@ -1217,7 +1217,7 @@ describe("the workspace and its column of edits", () => {
       await update([answer, trim]);
       root = createRoot(container);
       await act(async () => root.render(<MemoryRouter initialEntries={[place]}><SimpleWorkspace /></MemoryRouter>));
-      expect(container.querySelector<HTMLTextAreaElement>(panel + " textarea")?.value).toBe("Also lower the music");
+      expect(container.querySelector<HTMLTextAreaElement>(".andy-dock textarea")?.value).toBe("Also lower the music");
       expect(container.querySelector(".conversation-pending")?.textContent).toContain(trim.question);
       expect(answerTask).not.toHaveBeenCalled();
       expect(createTask).not.toHaveBeenCalled();
@@ -1257,7 +1257,7 @@ describe("the workspace and its column of edits", () => {
       localStorage.setItem("scarlet.rewording.v1:" + PRJ, JSON.stringify({ projectId: PRJ, id: queued.id, text: "Add just two" }));
       await start([answer, queued]);
       expect(container.querySelector<HTMLElement>(panel)!.hidden).toBe(false);
-      expect(container.querySelector<HTMLTextAreaElement>(panel + " textarea")!.value).toBe("Add just two");
+      expect(container.querySelector<HTMLTextAreaElement>(".andy-dock textarea")!.value).toBe("Add just two");
       await click(".simple-header .conversation-back");
     });
 
@@ -1270,7 +1270,7 @@ describe("the workspace and its column of edits", () => {
       await click('.review-sec-body[aria-label="Working"] button.simple-edit');
       await click(".queue-reword");
       await act(async () => {
-        container.querySelector(panel + " textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true }));
+        container.querySelector(".andy-dock textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true }));
       });
       expect(container.querySelector<HTMLElement>(panel)!.hidden).toBe(false);
       expect(hold).toHaveBeenLastCalledWith(queued.id, false);
@@ -1278,9 +1278,9 @@ describe("the workspace and its column of edits", () => {
       await click(".simple-header .conversation-back");
       expect(hold).toHaveBeenLastCalledWith(queued.id, false);
       await click(row);
-      expect(container.querySelector<HTMLTextAreaElement>(panel + " textarea")!.value).toBe("");
+      expect(container.querySelector<HTMLTextAreaElement>(".andy-dock textarea")!.value).toBe("");
       await type("Use jazz");
-      await click(panel + " .composer-send");
+      await click(".andy-dock .composer-send");
       expect(rewordTask).not.toHaveBeenCalled();
       expect(createTask.mock.calls[0]?.[1].context.threadId).toBe(other.id);
     });
@@ -1291,9 +1291,9 @@ describe("the workspace and its column of edits", () => {
       const working = '.review-sec-body[aria-label="Working"] button.simple-edit';
       const words = "Add just two of them";
       const begun = { ...queued, state: "running" as const, startedAt: "2026-11-24T10:06:00.000Z" };
-      const box = () => container.querySelector<HTMLTextAreaElement>(panel + " textarea")!.value;
+      const box = () => container.querySelector<HTMLTextAreaElement>(".andy-dock textarea")!.value;
       const write = (text: string) => act(async () => {
-        const field = container.querySelector(panel + " textarea")!;
+        const field = container.querySelector(".andy-dock textarea")!;
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
         field.dispatchEvent(new Event("input", { bubbles: true }));
       });
@@ -1341,7 +1341,7 @@ describe("the workspace and its column of edits", () => {
         await click(working);
         expect(box()).toBe(words);
         expect(hold.mock.calls.filter(([, on]) => !on)).toEqual([]);
-        await click(panel + " .composer-send");
+        await click(".andy-dock .composer-send");
         expect(rewordTask).toHaveBeenCalledWith(queued.id, words, undefined);
         expect(hold).toHaveBeenLastCalledWith(queued.id, false);
       });
@@ -1387,7 +1387,7 @@ describe("the workspace and its column of edits", () => {
         const { update, createTask } = await reword(() => type("And add music"));
         await update([answer, { ...queued, state: "running", startedAt: "2026-11-24T10:06:00.000Z" }, other]);
         expect(box()).toBe("And add music");
-        await click(panel + " .composer-send");
+        await click(".andy-dock .composer-send");
         expect(createTask.mock.calls[0]?.[1].instruction).toBe("And add music");
         expect(box()).toBe(words);
       });
@@ -1396,7 +1396,7 @@ describe("the workspace and its column of edits", () => {
         const { update } = await reword(() => act(async () => useUiStore.setState({ replyQuote: "There are three more." })));
         await update([answer, { ...queued, state: "running", startedAt: "2026-11-24T10:06:00.000Z" }, other]);
         expect(box()).toBe("");
-        await click(panel + " .reply-quote button");
+        await click(".andy-dock .reply-quote button");
         expect(box()).toBe(words);
       });
 
@@ -1460,7 +1460,7 @@ describe("the workspace and its column of edits", () => {
           await show({ ...begun, ...finished }, count, [first, answer, other]);
           expect(await boxes()).toEqual(Array(count).fill(words));
           await click(".review-rail-list .edit-conversation button");
-          await click(panel + " .composer-send");
+          await click(".andy-dock .composer-send");
           expect(createTask.mock.calls[0]?.[1]).toMatchObject({ instruction: words, context: { threadId: first.id, changeId: "made-0" } });
           await click(".simple-header .conversation-back");
           expect(await boxes()).toEqual(Array(count).fill(""));
@@ -1564,7 +1564,7 @@ describe("the workspace and its column of edits", () => {
         await click(".simple-header .conversation-back");
         await show({ ...begun, ...finished }, 1, [first, answer, other]);
         await click(chat);
-        expect(container.querySelector(panel + " .reply-quote")?.textContent).toContain("There are three more.");
+        expect(container.querySelector(".andy-dock .reply-quote")?.textContent).toContain("There are three more.");
       });
 
       it("leave the boxes of edits already made alone while its own conversation is there", async () => {
@@ -1585,7 +1585,7 @@ describe("the workspace and its column of edits", () => {
       afterEach(() => { Reflect.deleteProperty(navigator, "mediaDevices"); });
       const speak = async () => {
         await click(row);
-        await click(panel + ' [aria-label="Dictate"]');
+        await click('.andy-dock [aria-label="Dictate"]');
         expect(useUiStore.getState().speaking).toBe(true);
       };
       /** The recording went on, and its words land in the box of the conversation it was made in. */
@@ -1595,7 +1595,7 @@ describe("the workspace and its column of edits", () => {
         // Long enough to be a message and not a slip of the finger.
         const now = performance.now.bind(performance);
         vi.spyOn(performance, "now").mockImplementation(() => now() + 1000);
-        await click(panel + " .mic-stop");
+        await click(".andy-dock .mic-stop");
         expect(useUiStore.getState().agentDraft).toBe("Use the wide shot here.");
       };
       /** Main is open, and Scarlet's answer made the mix Shorts. */
@@ -1754,7 +1754,7 @@ describe("the workspace and its column of edits", () => {
       expect(container.querySelector(".edit-card.is-reply .edit-card-kept")?.textContent).toBe("Done");
       await click(".review-sec-body[aria-label=Done] .conversation-chat button");
       expect(edits().hidden).toBe(true);
-      await click("#conversation-panel .composer-send");
+      await click(".andy-dock .composer-send");
       expect(create).toHaveBeenCalledWith(PRJ, expect.objectContaining({
         instruction: next.instruction, context: expect.objectContaining({ threadId: first.id }),
       }));
@@ -2053,7 +2053,7 @@ describe("the workspace and its column of edits", () => {
       expect(restored.textContent).toContain("Check spelling.");
       expect(restored.textContent).not.toContain("Check level.");
       expect(useUiStore.getState().agentDraft).toBe("Make the captions larger");
-      await act(async () => restored.querySelector<HTMLButtonElement>(".composer-send")!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>(".andy-dock .composer-send")!.click());
       expect(createTask).toHaveBeenCalledWith(PRJ, expect.objectContaining({
         instruction: "Make the captions larger", context: expect.objectContaining({ threadId: first.id, editIndex: 1 }),
       }));
@@ -2078,7 +2078,7 @@ describe("the workspace and its column of edits", () => {
       useHostsStore.setState({ hosts: db.hosts });
       useProjectStore.setState({ current: { ...data, tasks: [first], changes: [{ ...change, ops: [] }], notes: [] } });
       await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
-      const done = [...container.querySelectorAll<HTMLButtonElement>("button.review-sec")].find(b => b.textContent?.includes("Done"))!;
+      const done = [...container.querySelectorAll<HTMLButtonElement>("button.review-sec")].find(b => b.dataset.railSection === "done")!;
       await act(async () => done.click());
       const said = async (row: number) => {
         await act(async () => container.querySelectorAll<HTMLButtonElement>(".review-rail .edit-conversation button")[row]!.click());
@@ -2117,11 +2117,11 @@ describe("the workspace and its column of edits", () => {
     await click(".original-request");
     const asking = { ...task, state: "waiting_for_user" as const, question: "What style should the graphics use?" };
     await act(async () => useProjectStore.setState(s => ({ current: { ...s.current!, tasks: [asking] } })));
-    expect(panel.querySelector(".composer-ask-text")).toBeNull();
+    expect(container.querySelector(".andy-dock .composer-ask-text")).toBeNull();
     expect(panel.textContent).not.toContain(asking.question);
     await click(".conversation-back");
     await click(".review-rail-list .conversation-row");
-    expect(panel.querySelector(".composer-ask-text")?.textContent).toBe(asking.question);
+    expect(container.querySelector(".andy-dock .composer-ask-text")?.textContent).toBe(asking.question);
   });
 
   it("keeps discussions, drafts and follow-ups separate for two edits from one request", async () => {
@@ -2175,7 +2175,7 @@ describe("the workspace and its column of edits", () => {
       expect(document.activeElement).toBe(buttons[1]);
       await act(async () => buttons[0]!.click());
       expect(useUiStore.getState().agentDraft).toBe("Make the music quieter");
-      await act(async () => panel.querySelector<HTMLButtonElement>(".composer-send")!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>(".andy-dock .composer-send")!.click());
       expect(createTask).toHaveBeenCalledWith(PRJ, expect.objectContaining({
         instruction: "Make the music quieter", context: expect.objectContaining({
           threadId: first.id, changeId: change.id, editIndex: 0, time: 0, end: 2,
@@ -2184,7 +2184,7 @@ describe("the workspace and its column of edits", () => {
       await back();
       await act(async () => buttons[1]!.click());
       expect(useUiStore.getState().agentDraft).toBe("Try a larger font");
-      await act(async () => panel.querySelector<HTMLButtonElement>(".composer-send")!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>(".andy-dock .composer-send")!.click());
       expect(createTask).toHaveBeenLastCalledWith(PRJ, expect.objectContaining({
         instruction: "Try a larger font", context: expect.objectContaining({
           threadId: first.id, changeId: change.id, editIndex: 1, time: 4, end: 6,
@@ -2536,7 +2536,7 @@ describe("the workspace and its column of edits", () => {
       await open();
       await openCard();
       await press(shown(".edit-card button").find(b => b.textContent!.startsWith("Keep")));
-      await press(shown("button").find(b => b.textContent!.startsWith("Done")));
+      await press(shown("button").find(b => b.dataset.railSection === "done"));
       await openCard();
       await act(async () => { player.seek(5, true); });
       await key("n");
@@ -2843,7 +2843,7 @@ describe("the workspace and its column of edits", () => {
     expect(icons()).toHaveLength(4);
     expect(attention()).toEqual(["Open conversation for Title, needs your answer"]);
     await act(async () => icons()[1]!.click());
-    expect(container.querySelector("#conversation-panel .composer-ask-text")?.textContent).toBe(question.question);
+    expect(container.querySelector(".andy-dock .composer-ask-text")?.textContent).toBe(question.question);
     await act(async () => container.querySelector<HTMLButtonElement>(".conversation-back")!.click());
     await act(async () => container.querySelectorAll<HTMLButtonElement>(".review-rail-list button.simple-edit")[3]!.click());
     await act(async () => useUiStore.getState().setAgentDraft("Hold this shot longer"));
@@ -2951,10 +2951,10 @@ describe("the workspace and its column of edits", () => {
     const edits = container.querySelector<HTMLElement>("#simple-review-rail")!;
     expect(edits.querySelector(".conversation-heading")).toBeNull();
     expect([...container.querySelectorAll(".review-sec:not([hidden]) > span")].map(el => el.textContent))
-      .toEqual(["Needs review", "Working", "Done"]);
+      .toEqual(["Needs review", "AI progress", "Change history"]);
     expect(edits.querySelector(".review-rail-list .conversation-row")).toBeNull();
     const done = edits.querySelector<HTMLButtonElement>(".review-rail-foot .review-sec:last-of-type")!;
-    expect(done.textContent).toBe("Done2");
+    expect(done.textContent).toBe("Change history2");
     await act(async () => done.click());
     const items = edits.querySelectorAll<HTMLButtonElement>('[aria-label="Done"] .conversation-row');
     expect([...items].map(item => item.textContent)).toEqual([stopped.instruction, task.instruction]);
@@ -3001,7 +3001,7 @@ describe("the workspace and its column of edits", () => {
       states.push(sidebar());
     }
     await click(".review-rail-list .edit-conversation button", 1);
-    expect(container.querySelector("#conversation-panel textarea")).not.toBeNull();
+    expect(container.querySelector(".andy-dock textarea")).not.toBeNull();
     states.push(sidebar());
     await click(".conversation-back");
     states.push(sidebar());
@@ -3100,7 +3100,7 @@ describe("the workspace and its column of edits", () => {
     await act(async () => container.querySelector<HTMLButtonElement>(".review-rail-list button.simple-edit")!.click());
     await act(async () => {});
     expect(container.querySelector(".edit-card")).not.toBeNull();
-    const workingBtn = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")].find(b => b.textContent?.startsWith("Working"))!;
+    const workingBtn = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")].find(b => b.dataset.railSection === "working")!;
     if (workingBtn.getAttribute("aria-expanded") !== "true") await act(async () => workingBtn.click());
     const queuedRow = [...container.querySelectorAll<HTMLButtonElement>('.review-sec-body[aria-label="Working"] button.simple-edit')]
       .find(b => b.textContent?.includes("Also fix the lighting"))!;
@@ -3193,8 +3193,8 @@ describe("the workspace and its column of edits", () => {
     // #8: Opening the asking edit's conversation shows the question naming the specific edit, and the asking row is marked.
     expect(container.querySelector(".review-rail-list .edit-conversation[data-attention] button")).not.toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>(".review-rail-list .edit-conversation[data-attention] button")!.click());
-    expect(container.querySelector("#conversation-panel .composer-ask-label")?.textContent).toContain("Scarlet asks about");
-    expect(container.querySelector("#conversation-panel .composer-ask-subject")?.textContent).toContain("A clean retake.");
+    expect(container.querySelector(".andy-dock .composer-ask-label")?.textContent).toContain("Scarlet asks about");
+    expect(container.querySelector(".andy-dock .composer-ask-subject")?.textContent).toContain("A clean retake.");
     await act(async () => container.querySelector<HTMLButtonElement>(".simple-header .conversation-back")!.click());
 
     // #11: While paused, the paused bar drops "Up next" and offers Resume.
@@ -3205,7 +3205,7 @@ describe("the workspace and its column of edits", () => {
 
     // #13: Clicking the Working edit ("captions") shows no card above the timeline until its new version lands.
     const workingToggle = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Working"))!;
+      .find(b => b.dataset.railSection === "working")!;
     if (workingToggle.getAttribute("aria-expanded") !== "true") await act(async () => workingToggle.click());
     const workingBtn = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot button.simple-edit")]
       .find(b => b.textContent?.includes("captions"))!;
@@ -3219,8 +3219,8 @@ describe("the workspace and its column of edits", () => {
     expect(container.querySelector(".review-filter-bar")).toBeNull();
     expect(container.querySelector(".review-low-body, .review-tier-sep")).toBeNull();
     const doneHead = [...container.querySelectorAll<HTMLButtonElement>(".review-sec")]
-      .find(b => b.textContent?.includes("Done"))!;
-    expect(doneHead.textContent).toBe("Done1");
+      .find(b => b.dataset.railSection === "done")!;
+    expect(doneHead.textContent).toBe("Change history1");
     const cutRow = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-list button.simple-edit")]
       .find(b => b.textContent?.includes("Cut the false start"))!;
     await act(async () => cutRow.click());
@@ -3235,11 +3235,11 @@ describe("the workspace and its column of edits", () => {
       expect(lingering.textContent).toContain("Cut the false start");
       expect(lingering.querySelector(".review-poster-kept")).not.toBeNull();
       expect(lingering.classList.contains("is-leaving")).toBe(false);
-      expect(doneHead.textContent).toBe("Done1");
+      expect(doneHead.textContent).toBe("Change history1");
       await act(async () => { vi.advanceTimersByTime(LINGER_MS); });
       expect(container.querySelector('.review-rail-list li[data-lingering="done"]')?.classList.contains("is-leaving")).toBe(true);
       await act(async () => { vi.advanceTimersByTime(LINGER_FADE_MS); });
-      expect(doneHead.textContent).toBe("Done2");
+      expect(doneHead.textContent).toBe("Change history2");
     } finally {
       vi.useRealTimers();
     }
@@ -3271,14 +3271,14 @@ describe("the workspace and its column of edits", () => {
       await act(async () => keepBtn.click());
       await act(async () => {});
       expect(container.querySelector('.review-rail-list ol[aria-label="Edits that need you"] > li')?.textContent).toContain("Kept");
-      expect([...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")].map(b => b.textContent)).toEqual(["Working0", "Done1"]);
+      expect([...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")].map(b => b.textContent)).toEqual(["AI progress0", "Change history1"]);
       await act(async () => { vi.advanceTimersByTime(LINGER_MS + LINGER_FADE_MS); });
     } finally {
       vi.useRealTimers();
     }
 
     const sections = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")];
-    expect(sections.map(b => b.textContent)).toEqual(["Working0", "Done2"]);
+    expect(sections.map(b => b.textContent)).toEqual(["AI progress0", "Change history2"]);
     expect(container.querySelector(".review-rail > h2.review-sec")?.textContent).toBe("Needs review0");
     expect(sections[0]!.disabled).toBe(true);
     expect(sections[0]!.classList.contains("is-none")).toBe(true);
@@ -3537,8 +3537,8 @@ describe("the workspace and its column of edits", () => {
     const needRows = [...container.querySelectorAll<HTMLButtonElement>('.review-rail-list ol[aria-label="Edits that need you"] > li > button')];
     expect(needRows.map(r => [r.querySelector(".review-poster-time")?.textContent, r.querySelector(".simple-pass-words")?.firstChild?.textContent]))
       .toEqual([["0:18", "Opus 5.5 title"]]);
-    const doneHead = [...container.querySelectorAll<HTMLButtonElement>(".review-sec")].find(b => b.textContent?.includes("Done"))!;
-    expect(doneHead.textContent).toBe("Done2");
+    const doneHead = [...container.querySelectorAll<HTMLButtonElement>(".review-sec")].find(b => b.dataset.railSection === "done")!;
+    expect(doneHead.textContent).toBe("Change history2");
     await act(async () => doneHead.click());
     const doneRows = [...container.querySelectorAll<HTMLButtonElement>('.review-sec-body[aria-label="Done"] ol > li > button')];
     expect(doneRows.map(r => [r.querySelector(".review-poster-meta")?.textContent, r.querySelector(".simple-pass-words")?.firstChild?.textContent])).toEqual([
@@ -3558,7 +3558,7 @@ describe("the workspace and its column of edits", () => {
       expect(keepSpy).toHaveBeenCalledTimes(2);
       expect(container.querySelector(".review-rail > h2.review-sec")?.textContent).toBe("Needs review0");
       await act(async () => { vi.advanceTimersByTime(LINGER_MS + LINGER_FADE_MS); });
-      expect(doneHead.textContent).toBe("Done3");
+      expect(doneHead.textContent).toBe("Change history3");
     } finally {
       vi.useRealTimers();
     }
@@ -3668,7 +3668,7 @@ describe("the workspace and its column of edits", () => {
     // Open the first applied edit in Done (Haiku 5.5 title, 25–28 s), keep playhead inside it (26.5 s), and reject ->
     // closes the card instead of stepping to the next one, and leaves the playhead on that exact frame (26.5 s).
     const doneToggle = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Done"))!;
+      .find(b => b.dataset.railSection === "done")!;
     if (doneToggle.getAttribute("aria-expanded") !== "true") {
       await act(async () => doneToggle.click());
       await act(async () => {});
@@ -3722,7 +3722,7 @@ describe("the workspace and its column of edits", () => {
     expect(rail.querySelector(".simple-review-empty")?.textContent).toBe("Edits Scarlet makes show up here.");
     expect(container.querySelector('#simple-chat > [role="separator"]')).not.toBeNull();
     const sections = [...rail.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")];
-    expect(sections.map(b => b.textContent)).toEqual(["Working0", "Done0"]);
+    expect(sections.map(b => b.textContent)).toEqual(["AI progress0", "Change history0"]);
     expect(sections.every(b => b.disabled)).toBe(true);
     expect(sections.every(b => !b.hidden)).toBe(true);
     expect(sections.every(b => !!b.querySelector("svg"))).toBe(true);
@@ -3774,7 +3774,7 @@ describe("the workspace and its column of edits", () => {
     const keepBtn = [...container.querySelectorAll<HTMLButtonElement>(".edit-card button")]
       .find(b => b.textContent?.trim() === "Keep")!;
     const footHead = (name: "Working" | "Done") => [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith(name))!;
+      .find(b => b.dataset.railSection === name.toLowerCase())!;
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -3786,7 +3786,7 @@ describe("the workspace and its column of edits", () => {
       expect(keptFlagged.querySelector(".review-poster-kept")).not.toBeNull();
       expect(keptFlagged.querySelector(".review-poster-meta")?.textContent).toContain("Kept");
       expect(keptFlagged.querySelector(".simple-unkeep")).toBeNull();
-      expect(footHead("Done").textContent).toBe("Done2");
+      expect(footHead("Done").textContent).toBe("Change history2");
 
       // 2) Revising safe edits moves them straight to Working with spinner / waiting / reconnecting labels.
       const runningTask = Task.parse({
@@ -3807,7 +3807,7 @@ describe("the workspace and its column of edits", () => {
       await act(async () => { useProjectStore.setState({ current: data }); });
       await act(async () => {});
 
-      expect(footHead("Working").textContent).toBe("Working2");
+      expect(footHead("Working").textContent).toBe("AI progress2");
       if (footHead("Working").getAttribute("aria-expanded") !== "true") await act(async () => footHead("Working").click());
       const workingItems = () => [...container.querySelectorAll<HTMLLIElement>('.review-sec-body[aria-label="Working"] ol > li')];
       const runningLi = workingItems().find(li => li.textContent?.includes("Safe captions"))!;
@@ -3840,8 +3840,8 @@ describe("the workspace and its column of edits", () => {
       // 4) After LINGER_MS + LINGER_FADE_MS, the kept flagged row leaves Needs review and lands in Done.
       await act(async () => { vi.advanceTimersByTime(LINGER_MS + LINGER_FADE_MS); });
       expect(container.querySelectorAll('.review-rail-list ol[aria-label="Edits that need you"] > li')).toHaveLength(0);
-      expect(footHead("Done").textContent).toBe("Done1");
-      expect(footHead("Working").textContent).toBe("Working2");
+      expect(footHead("Done").textContent).toBe("Change history1");
+      expect(footHead("Working").textContent).toBe("AI progress2");
     } finally {
       vi.useRealTimers();
     }
@@ -4110,7 +4110,7 @@ describe("the workspace and its column of edits", () => {
 
     // Open the thread's conversation to inspect its revisions (done, working, and queued) in chronological order.
     const workingToggle = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Working"))!;
+      .find(b => b.dataset.railSection === "working")!;
     if (workingToggle.getAttribute("aria-expanded") !== "true") await act(async () => workingToggle.click());
     const workingRowTexts = [...container.querySelectorAll('.review-sec-body[aria-label="Working"] button.simple-edit')].map(el => el.textContent ?? "");
     expect(workingRowTexts.some(t => t.includes("From separate tools to a long chain"))).toBe(true);
@@ -4374,7 +4374,7 @@ describe("the workspace and its column of edits", () => {
     await act(async () => {});
 
     const doneToggle = () => [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Done"))!;
+      .find(b => b.dataset.railSection === "done")!;
     const workingBtn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.review-sec-body[aria-label="Working"] button.simple-edit')]
       .find(b => b.textContent?.includes(label));
     const doneBtn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.review-sec-body[aria-label="Done"] button.simple-edit')]
@@ -4508,13 +4508,13 @@ describe("the workspace and its column of edits", () => {
     await act(async () => {});
 
     const workingBtn = () => [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Working"))!;
+      .find(b => b.dataset.railSection === "working")!;
     const doneBtn = () => [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Done"))!;
+      .find(b => b.dataset.railSection === "done")!;
     const workingBody = () => container.querySelector<HTMLElement>('.review-sec-body[aria-label="Working"]')!;
     const workingCount = () => workingBtn().querySelector<HTMLElement>(".review-sec-count")!;
 
-    expect(workingBtn().textContent).toBe("Working0");
+    expect(workingBtn().textContent).toBe("AI progress0");
     expect(workingBtn().hidden).toBe(false);
     expect(workingBtn().disabled).toBe(true);
     expect(workingBtn().getAttribute("aria-expanded")).toBe("false");
@@ -4536,7 +4536,7 @@ describe("the workspace and its column of edits", () => {
       await act(async () => {});
 
       // First revision auto-opens Working; once the editor folds Working, later revisions keep it collapsed and bump its count subtly.
-      expect(workingBtn().textContent).toBe("Working1");
+      expect(workingBtn().textContent).toBe("AI progress1");
       expect(workingBtn().disabled).toBe(false);
       expect(workingBtn().getAttribute("aria-expanded")).toBe("true");
       expect(workingBody().hidden).toBe(false);
@@ -4554,7 +4554,7 @@ describe("the workspace and its column of edits", () => {
       currentData = { ...currentData, tasks: [...currentData.tasks, rev2] };
       await act(async () => { useProjectStore.setState({ current: currentData }); });
       await act(async () => {});
-      expect(workingBtn().textContent).toBe("Working2");
+      expect(workingBtn().textContent).toBe("AI progress2");
       expect(workingBtn().getAttribute("aria-expanded")).toBe("false");
       expect(workingBody().hidden).toBe(true);
       expect(workingCount().classList.contains("is-bumped")).toBe(true);
@@ -4580,7 +4580,7 @@ describe("the workspace and its column of edits", () => {
       currentData = { ...currentData, tasks: [...currentData.tasks, rev4] };
       await act(async () => { useProjectStore.setState({ current: currentData }); });
       await act(async () => {});
-      expect(workingBtn().textContent).toBe("Working3");
+      expect(workingBtn().textContent).toBe("AI progress3");
       expect(workingBtn().hidden).toBe(false);
       expect(workingBtn().getAttribute("aria-expanded")).toBe("false");
       expect(workingBody().hidden).toBe(true);
@@ -4594,7 +4594,7 @@ describe("the workspace and its column of edits", () => {
       };
       await act(async () => { useProjectStore.setState({ current: currentData }); });
       await act(async () => {});
-      expect(workingBtn().textContent).toBe("Working0");
+      expect(workingBtn().textContent).toBe("AI progress0");
       expect(workingBtn().hidden).toBe(false);
       expect(workingBtn().disabled).toBe(true);
       expect(workingBtn().getAttribute("aria-expanded")).toBe("false");
@@ -4634,7 +4634,7 @@ describe("the workspace and its column of edits", () => {
       await act(async () => {});
 
       const doneToggle = () => [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-        .find(b => b.textContent?.startsWith("Done"))!;
+        .find(b => b.dataset.railSection === "done")!;
       const doneBody = () => container.querySelector<HTMLElement>('.review-sec-body[aria-label="Done"]')!;
       const openRowTitle = () => container.querySelector('#simple-review-rail [aria-current="true"] .simple-pass-words')?.firstChild?.textContent;
       const flaggedRows = () => [...container.querySelectorAll<HTMLButtonElement>('#simple-review-rail [role="group"][aria-label="Needs review"] > ol > li > button')];
@@ -4796,7 +4796,7 @@ describe("the workspace and its column of edits", () => {
 
       // Manually collapsing Working stays collapsed and is respected until Working clears.
       const workingToggle = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-        .find(b => b.textContent?.startsWith("Working"))!;
+        .find(b => b.dataset.railSection === "working")!;
       await act(async () => workingToggle.click());
       expect(workingBody.hidden).toBe(true);
 
@@ -4958,12 +4958,12 @@ describe("the workspace and its column of edits", () => {
     const keep = [...container.querySelectorAll<HTMLButtonElement>(".edit-card button")]
       .find(b => b.textContent?.trim() === "Keep")!;
     const done = [...container.querySelectorAll<HTMLButtonElement>(".review-sec")]
-      .find(b => b.textContent?.startsWith("Done"))!;
+      .find(b => b.dataset.railSection === "done")!;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       await act(async () => keep.click());
       await act(async () => { vi.advanceTimersByTime(LINGER_MS + LINGER_FADE_MS); });
-      expect(done.textContent).toBe("Done1");
+      expect(done.textContent).toBe("Change history1");
       expect(done.getAttribute("aria-expanded")).toBe("false");
       await act(async () => singlePill.click());
       expect(container.querySelector(".edit-card")?.textContent).toContain("Move Kotlin sponsor segue to 3:23");
@@ -5518,7 +5518,7 @@ describe("the workspace and its column of edits", () => {
         await act(async () => { vi.advanceTimersByTime(LINGER_MS + LINGER_FADE_MS); });
         await act(async () => {});
         const workingToggle = [...container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-          .find(b => b.textContent?.startsWith("Working"))!;
+          .find(b => b.dataset.railSection === "working")!;
         if (workingToggle.getAttribute("aria-expanded") !== "true") await act(async () => workingToggle.click());
         const workingGraphic = [...container.querySelectorAll<HTMLButtonElement>('.review-sec-body[aria-label="Working"] button.simple-edit')]
           .find(b => b.textContent?.includes("Animated graphic"))!;
@@ -6169,7 +6169,7 @@ describe("the workspace and its column of edits", () => {
       await click(row("opening"));
       await key("r");
       const panel = container.querySelector<HTMLElement>("#conversation-panel")!;
-      const box = () => panel.querySelector<HTMLTextAreaElement>(".composer-input textarea")!;
+      const box = () => container.querySelector<HTMLTextAreaElement>(".andy-dock .composer-input textarea")!;
       expect(panel.hidden).toBe(false);
       for (const press of [() => key("r"), () => click(card()!.querySelector<HTMLElement>('[data-log-control="revise-edit"]')!)]) {
         await act(async () => box().blur());
@@ -6238,12 +6238,12 @@ describe("the workspace and its column of edits", () => {
 
     // Quoted snippet and the follow-up composer box keep timestamps clickable.
     await act(async () => useUiStore.setState({ replyQuote: "Checked 0:13.", agentDraft: "Compare with 0:14" }));
-    const quoteStamp = panel.querySelector<HTMLButtonElement>(".reply-quote .inline-timestamp")!;
+    const quoteStamp = container.querySelector<HTMLButtonElement>(".andy-dock .reply-quote .inline-timestamp")!;
     expect(quoteStamp.textContent).toBe("0:13");
     await act(async () => quoteStamp.click());
     expect(seek).toHaveBeenLastCalledWith(13, true);
 
-    const draftStamp = panel.querySelector<HTMLButtonElement>(".composer-timestamp")!;
+    const draftStamp = container.querySelector<HTMLButtonElement>(".andy-dock .composer-timestamp")!;
     expect(draftStamp.textContent).toBe("0:14");
     await act(async () => draftStamp.click());
     expect(seek).toHaveBeenLastCalledWith(14, true);

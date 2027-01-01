@@ -1,12 +1,12 @@
 type Capability = "media" | "ready" | "film";
 export const registry = {
-  import: { requires: [], actions: ["media", "project"] },
+  import: { requires: [], actions: ["media"] },
   prepare: { requires: ["media"], actions: ["media", "transcript"] },
   analyse: { requires: ["ready"], actions: ["transcript", "media"] },
   edit: { requires: ["ready"], actions: ["media", "transcript"], assisted: ["request", "transcript", "media"] },
   finish: { requires: ["film"], actions: ["transitions", "project"], assisted: ["transitions", "request", "learnings"] },
   check: { requires: ["film"], actions: ["transcript", "media"] },
-  export: { requires: ["film"], actions: ["export", "project"] },
+  export: { requires: ["film"], actions: ["export"] },
 } as const satisfies Record<string, { requires: Capability[]; actions: string[]; assisted?: string[] }>;
 export const stages = Object.keys(registry) as (keyof typeof registry)[];
 export function actionsFor(stage: keyof typeof registry, ai: boolean, pending: number) {
@@ -15,6 +15,14 @@ export function actionsFor(stage: keyof typeof registry, ai: boolean, pending: n
   return ai && "assisted" in entry ? entry.assisted : entry.actions;
 }
 export type Stage = typeof stages[number];
+// Keep version-scoped checks and finishing decisions independent of navigation.
+export const tabs = ["import", "prepare", "analyse", "edit", "export"] as const;
+export type Tab = typeof tabs[number];
+export function tabFor(stage: Stage, pending: number): Tab {
+  if (stage === "finish") return "edit";
+  if (stage === "check") return pending ? "edit" : "export";
+  return stage;
+}
 export type Decision = "done" | "skip";
 export type Facts = {
   files: number; ready: number; importing: boolean; issue: boolean; film: boolean;

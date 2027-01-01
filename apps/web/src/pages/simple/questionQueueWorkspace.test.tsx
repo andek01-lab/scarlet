@@ -253,7 +253,7 @@ describe("Workspace incoming question queue", () => {
 
     // Open the edit from Working, then click Answer on the waiting music question in chat.
     const workingToggle = [...env.container.querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")]
-      .find(b => b.textContent?.startsWith("Working"))!;
+      .find(b => b.dataset.railSection === "working")!;
     if (workingToggle.getAttribute("aria-expanded") !== "true") await act(async () => workingToggle.click());
     const workingRow = env.container.querySelector<HTMLButtonElement>('.review-sec-body[aria-label="Working"] button.simple-edit')!;
     await act(async () => workingRow.click());

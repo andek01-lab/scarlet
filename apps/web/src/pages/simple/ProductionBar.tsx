@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { timelineDuration } from "@scarlet/timeline";
 import { clock } from "../../lib/format";
@@ -9,7 +10,7 @@ import { useExportStatus, useExportWarning } from "../../components/review/Expor
 import { uiText as t } from "../../lib/language";
 import { useLocalText } from "../../lib/localChoice";
 import { useAnalysis, type Inputs } from "./useAnalysis";
-import { actionsFor, stages, workflow, type Stage, type Facts, type Decision } from "./workflow";
+import { actionsFor, stages, tabs, tabFor, workflow, type Tab, type Stage, type Facts, type Decision } from "./workflow";
 import "./production.css";
 
 const stageNames: Record<Stage, [string, string]> = {
@@ -42,7 +43,7 @@ const labels = {
 };
 type Action = keyof typeof labels;
 type Props = Inputs & { pauseAnalysis: boolean } & Omit<Facts, "exported" | "exporting" | "interrupted"> & {
-  proposals: HTMLDivElement | null; onEditingStage: (active: boolean) => void;
+  proposals: HTMLDivElement | null;
   chatOpen: boolean; toggleChat: (open: boolean) => void; chat: React.ReactNode;
   dock: HTMLDivElement | null; projectName: string; branch: string; branchId?: string;
   seek: (time: number) => void;
@@ -54,7 +55,7 @@ function mark(value: string | null): Decision | undefined {
   return value === "done" || value === "skip" ? value : undefined;
 }
 
-export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat, chat, dock, projectName, branch, branchId, seek, media, timeline, source, projectId, pauseAnalysis, scope, version, sources, inSource, onAction, ...facts }: Props) {
+export function ProductionBar({ proposals, chatOpen, toggleChat, chat, dock, projectName, branch, branchId, seek, media, timeline, source, projectId, pauseAnalysis, scope, version, sources, inSource, onAction, ...facts }: Props) {
   const key = "scarlet.production.v1/" + scope;
   const [mode, setMode] = useLocalText(key + "/mode");
   const [analysis, setAnalysis] = useLocalText(key + "/analysis/" + sources + "/" + (source?.id ?? version));
@@ -80,17 +81,13 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
   const run = useAnalysis({ media, timeline, source, projectId, scope }, automatic, plan.vision, visited && !pauseAnalysis);
   const output = useExportStatus();
   const interrupted = !!useExportWarning();
-  const { status, next } = workflow({ ...facts, exported: !!output.file, exporting: !!output.busy, interrupted },
+  const { status, next: suggested } = workflow({ ...facts, exported: !!output.file, exporting: !!output.busy, interrupted },
     { ai, analysisState: run.state, suggestAnalysis: plan.dialogue, suggestFinish: plan.finish,
       analyse: mark(analysis), finish: mark(finish), check: mark(check) });
   const [open, show] = useState<"settings" | null>(null);
-  const [chosen, select] = useState<Stage>();
+  const [chosen, select] = useState<Tab>();
+  const next = tabFor(suggested, facts.pending);
   const current = chosen ?? next;
-  useEffect(() => {
-    if (chosen !== "edit") return;
-    onEditingStage(true);
-    return () => onEditingStage(false);
-  }, [chosen, onEditingStage]);
   const [checks, saveChecks] = useLocalText(key + "/quality/" + version);
   const quality = [t("Początek i koniec", "Opening and ending"), t("Kadr i proporcje", "Framing and aspect"),
     t("Czytelność napisów", "Caption readability"), t("Dźwięk i synchronizacja", "Audio and sync")];
@@ -106,7 +103,7 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [open]);
   function close() { if (open) trigger.current?.focus({ preventScroll: true }); show(null); }
-  function toggle(target: Stage | "settings", button: HTMLButtonElement) {
+  function toggle(target: Tab | "settings", button: HTMLButtonElement) {
     trigger.current = button;
     if (target !== "settings") {
       select(target);
@@ -124,7 +121,7 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
   const needFilm = t("Najpierw utwórz montaż. Same pliki w bibliotece nie tworzą filmu.", "Create an edit first. Files in the library alone do not form a video.");
   const needMedia = t("Dodaj nagrania lub poczekaj na przygotowanie pliku.", "Add footage or wait for a file to be ready.");
   const detail: Record<Stage, string> = {
-    import: t("Dodaj nagrania lub folder. W ustawieniach projektu sprawdzisz format filmu.", "Add recordings or a folder. Check the video format in project settings."),
+    import: t("Dodaj nagrania lub folder. Format ustawisz w Montażu.", "Add recordings or a folder. Choose the format in Editing."),
     prepare: count + ". " + (facts.issue ? t("Sprawdź błędy w multimediach.", "Check media for errors.") :
       t("W multimediach sprawdzisz przygotowanie i transkrypcję. Gotowe pliki są dostępne od razu.", "Check preparation and transcription in Media. Ready files are available immediately.")),
     analyse: run.state ? run.message : !ready ? needMedia : ai ? t("Otwórz transkrypcję. W panelu Andy AI wybierz analizę dialogu, wyszukiwanie ujęć lub B-roll. Potrzebne są słowa transkrypcji.", "Open the transcript. In Andy AI choose dialogue analysis, shot search or B-roll. Transcript words are required.")
@@ -148,14 +145,14 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
   const canEdit = timeline && timeline.projectId === projectId && timeline.version === version && !source && !pauseAnalysis;
   const primary: Action = blocked ? !film && ["check", "finish", "export"].includes(current)
     ? ready ? "transcript" : "media" : "media"
-    : current === "check" ? pending ? "decision" : inSource ? "film" : "play"
+    : current === "edit" && pending ? "decision"
     : current === "edit" ? !film && ai ? "request" : "transcript"
     : current === "analyse" ? "transcript" : actionsFor(current, ai, pending)[0]!;
   function dispatch(action: Action) {
     close();
     if (action === "request" && !inSource) {
       expand(false);
-      toggleChat(true);
+      onAction("request");
     } else onAction(action);
   }
   const dockView = dock && createPortal(<>
@@ -166,9 +163,9 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
       <button type="button" aria-expanded={chatOpen} onClick={() => {
         if (chatOpen) { toggleChat(false); expand(false); }
         else { expand(false); toggleChat(true); }
-      }}>{chatOpen ? t("Zwiń rozmowę", "Collapse chat") : labels.request}</button>
+      }}>{t("Rozmowy projektu", "Project conversations")} {chatOpen ? "⌄" : "⌃"}</button>
     </div>
-    {chatOpen && <div className="andy-chat">{chat}</div>}
+    <div className="andy-chat">{chat}</div>
     {visited && <div className="andy-content" hidden={!expanded || chatOpen}>
       {(!run.local || pauseAnalysis || !run.words.length) && <div role="status">
         {pauseAnalysis ? t("Wróć do aktywnej wersji lokalnej.", "Return to the active local version.") : run.message}
@@ -182,21 +179,22 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
         target={canEdit && timeline ? { projectId, branch, branchId, version, duration: timelineDuration(timeline) } : undefined} />
     </div>}
   </>, dock);
-  const setMark = stage === "analyse" ? setAnalysis : stage === "finish" ? setFinish : stage === "check" ? setCheck : null;
+  const task = stage === "edit" ? "finish" : stage === "export" ? "check" : stage;
+  const setMark = task === "analyse" ? setAnalysis : task === "finish" ? setFinish : task === "check" ? setCheck : null;
   const modeName = ai ? t("Asysta AI", "AI assisted") : t("Ręcznie", "Manual");
-  const nextText = (status[next] === "done" ? t("Gotowe", "Complete") : t("Dalej", "Next")) + " · " + names[next];
+  const nextText = (status[suggested] === "done" ? t("Gotowe", "Complete") : t("Dalej", "Next")) + " · " + names[next];
   return <div className="production" ref={root} onKeyDown={e => {
     if (open && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
   }} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) show(null); }}>
     <nav aria-label={t("Etapy produkcji", "Production stages")}>
       {collapsed !== "yes" && <div className="production-steps">
-        {stages.map((s, i) => <button key={s} type="button" aria-pressed={current === s}
+        {tabs.map((s, i) => <button key={s} type="button" aria-pressed={current === s}
           aria-current={s === current ? "step" : undefined} data-state={status[s]} title={names[s] + " · " + states[status[s]]}
           aria-label={names[s] + " · " + states[status[s]]} onClick={e => toggle(s, e.currentTarget)}>
           <span aria-hidden="true">{status[s] === "done" ? "✓" : status[s] === "skip" ? "–" : status[s] === "issue" ? "!" : status[s] === "busy" ? "…" : i + 1}</span>
           {names[s]}</button>)}
       </div>}
-      <button type="button" className="production-next" aria-pressed={current === next} title={detail[next]}
+      <button type="button" className="production-next" aria-pressed={current === next} title={detail[suggested]}
         onClick={e => toggle(next, e.currentTarget)}>{nextText} →</button>
       <button type="button" aria-expanded={open === "settings"} title={t("Ustawienia wskazówek", "Guidance settings")}
         onClick={e => toggle("settings", e.currentTarget)}>{modeName} ▾</button>
@@ -214,22 +212,29 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
           </strong>
           <span>{t("Zadania AI", "AI tasks")} · {!ai ? modeName : working ? states.busy :
             run.state ? run.message : t("Brak aktywnych zadań", "No active tasks")}</span>
-          <span>{t("Ręcznie", "Manual")} · {detail[stage]}</span>
-          {(stage === "analyse" || stage === "edit" && film) && ai && ready && !blocked ? <button type="button" onClick={openAndy}>{t("Otwórz Andy AI", "Open Andy AI")} →</button> :
+          <span>{t("Ręcznie", "Manual")} · {stage === "edit" && pending ? detail.check : detail[stage]}</span>
+          {(stage === "analyse" || stage === "edit" && film && !pending) && ai && ready && !blocked ? <button type="button" onClick={openAndy}>{t("Otwórz Andy AI", "Open Andy AI")} →</button> :
             <button type="button" onClick={() => dispatch(primary)}>{labels[primary]} →</button>}
         </div>
-        {stage === "check" && film && <div className="production-actions">
+        {stage === "export" && film && <div className="production-actions production-quality">
+          <strong>{t("Sprawdź film", "Check video")}</strong>
+          <button type="button" onClick={() => onAction(inSource ? "film" : "play")}>{inSource ? labels.film : labels.play}</button>
+          {pending > 0 && <button type="button" onClick={() => onAction("decision")}>{labels.decision} · {pending}</button>}
           {quality.map((label, i) => <label key={label}><input type="checkbox" checked={reviewed[i]} onChange={() => {
             saveChecks(reviewed.map((v, j) => Number(i === j ? !v : v)).join(""));
             setCheck(null);
           }} /> {label}</label>)}
           <span>{reviewed.filter(Boolean).length} / {quality.length}</span>
         </div>}
-        {stage === "finish" && film && <div className="production-actions">
+        {stage === "edit" && <div className="production-actions">
+          <button type="button" data-project-settings="" onClick={() => onAction("project")}>{labels.project}</button>
+          <Link className="simple-link" to="/settings/styles">{t("Zapisz lub wybierz styl", "Save or choose a style")}</Link>
+          {film && <>
           <button type="button" onClick={() => onAction("export")}>{t("Napisy", "Captions")}</button>
-          <button type="button" onClick={() => onAction("project")}>{t("Obraz i format", "Picture and format")}</button>
+          {ai && <button type="button" onClick={() => onAction("learnings")}>{labels.learnings}</button>}
           {primary !== "transitions" && <button type="button" onClick={() => onAction("transitions")}>{labels.transitions}</button>}
           {ai && <button type="button" onClick={() => dispatch("request")}>{t("Poproś o korektę dźwięku", "Request audio adjustment")}</button>}
+          </>}
         </div>}
         {id && stage === "edit" && <p>{t("Sprawdź pauzy od", "Review pauses from")} {plan.pause} s
           {plan.fillers && t(" oraz wypełniacze mowy", " and filler words")}.</p>}
@@ -243,14 +248,15 @@ export function ProductionBar({ proposals, onEditingStage, chatOpen, toggleChat,
         </div>}
         <div className="production-actions">
           {inSource && <button type="button" onClick={() => { close(); onAction("film"); }}>{labels.film}</button>}
-          {actionsFor(stage, ai, pending).filter(action => action !== primary && !(stage === "finish" && action === "transitions")).map(action => <button type="button" key={action} onClick={() => dispatch(action)}>
+          {(stage === "export" ? [...actionsFor(stage, ai, pending), ...actionsFor("check", false, 0)] : actionsFor(stage, ai, pending)).filter(action => action !== primary).map(action => <button type="button" key={action} onClick={() => dispatch(action)}>
             {labels[action]}</button>)}
         </div>
-        {setMark && !(stage === "analyse" && (run.state === "done" || run.state === "issue" && run.job?.status === "unconfirmed")) && (stage === "analyse" && ready && status.analyse === "blocked" || !["blocked", "decision", "busy"].includes(status[stage])) && <div className="production-actions production-mark">
-          {status[stage] === "done" || status[stage] === "skip" ?
+        {task && setMark && !(stage === "analyse" && (run.state === "done" || run.state === "issue" && run.job?.status === "unconfirmed")) && (stage === "analyse" && ready && status.analyse === "blocked" || !["blocked", "decision", "busy"].includes(status[task])) && <div className="production-actions production-mark">
+          <strong>{task === "check" ? t("Ocena filmu", "Video review") : names[task]} · {states[status[task]]}</strong>
+          {status[task] === "done" || status[task] === "skip" ?
             <button type="button" onClick={() => setMark(null)}>{t("Otwórz ponownie", "Reopen stage")}</button> :
-            <><button type="button" disabled={stage === "check" && !reviewed.every(Boolean)} onClick={() => setMark("done")}>{t("Oznacz jako ukończone", "Mark complete")}</button>
-              {stage !== "check" && <button type="button" onClick={() => setMark("skip")}>{t("Pomiń", "Skip")}</button>}</>}
+            <><button type="button" disabled={task === "check" && !reviewed.every(Boolean)} onClick={() => setMark("done")}>{task === "check" ? t("Potwierdź ocenę", "Confirm review") : t("Oznacz jako ukończone", "Mark complete")}</button>
+              {task !== "check" && <button type="button" onClick={() => setMark("skip")}>{t("Pomiń", "Skip")}</button>}</>}
           <small>{t("Tylko status etapu. Nie zatwierdza zmian filmu.", "Stage status only. Does not approve edits.")}</small>
         </div>}
       </> : <>

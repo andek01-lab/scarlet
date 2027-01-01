@@ -14,7 +14,7 @@ import { useReviewed, useRevising, useThreadEdits } from "../../components/revie
 import { QueueInChat, useRewordingHold, type QueuedRequest } from "../../components/chat/QueueInChat";
 import { useEditPreviewCheckpoint } from "./useEditPreviewCheckpoint";
 import { editReplyTarget, recordEditReview, recordEditReviews } from "../../lib/editReviews";
-import { forgetCalls, recordUndo, undoLast, type CallStep } from "../../lib/undo";
+import { forgetCalls, recordUndo, undoLast, useUndoStore, lastStep, type CallStep } from "../../lib/undo";
 import { recordRevisionReceipt } from "../../lib/revisionNotices";
 import { editKey, keepEdits, notYetKept } from "../../lib/keptEdits";
 import { currentRunChoice, PROJECT_MODEL_UNAVAILABLE, resumeRunChoice } from "../../components/agent/AgentChip";
@@ -188,6 +188,9 @@ export function Workspace() {
   const attachFiles = useAttachmentsStore(s => s.add);
   const dragActive = useFileDragActive();
   const { over: chatDropping, dropProps: chatDropProps } = useFileDropTarget(
+    paths => attachFiles(current.id, paths.map(path => ({ path }))),
+  );
+  const { dropProps: dockDropProps } = useFileDropTarget(
     paths => attachFiles(current.id, paths.map(path => ({ path }))),
   );
   const addPathsToMedia = (paths: string[]) => { void uploads.startPaths(paths); setPanel("media"); };
@@ -2496,8 +2499,13 @@ export function Workspace() {
     listenCall(pass, call);
     await saving;
   };
+  const [redo, setRedo] = useState<{ project: string; mix: string; version: string; expected: string; previous?: number }>();
+  const [redoError, setRedoError] = useState(false);
+  const restoring = useRef(false);
   const undoKeys = useRef({ undo: async () => {} });
   undoKeys.current.undo = async () => {
+    if (restoring.current) return;
+    setRedoError(false);
     const project = useProjectStore.getState().current;
     if (!project || project.id !== current.id) return;
     // Paused at the press: the player says Undoing… over a still picture, and nothing playing holds back the version
@@ -2519,6 +2527,17 @@ export function Workspace() {
       // A Keep, Add or Reject edit taken back opens its edit again: the notice says it's done once that card is up.
       holdNotice: s => (s.kind === "keep" || (s.kind === "revision" && !!s.edit && !!s.threadId)) && threadsNow.current.some(t => t.id === s.threadId),
     }));
+    // A version receipt is only valid for this exact inverse and mix. Decisions
+    // and requests are never resubmitted by a history button.
+    if (step) {
+      const after = useProjectStore.getState().current;
+      const expected = after?.project.head;
+      const inverse = after?.changes.find(change => (change.appliedVersion ?? change.toVersion) === expected);
+      setRedo(sameMix() && expected && headBefore && expected !== headBefore && inverse?.revertsVersion === headBefore && inverse.fromVersion === headBefore
+        ? { project: current.id, mix: doneVersion, version: headBefore, expected,
+          previous: lastStep(useUndoStore.getState().steps, current.id, activeBranch)?.id }
+        : undefined);
+    }
     // A call taken back is open on its card already.
     if (!sameMix() || step?.kind === "call") return;
     // A reply taken back out of Done opens on its card again, as an edit does.
@@ -2551,6 +2570,33 @@ export function Workspace() {
       if (restored) setBarTarget({ threadId: thread.id, edit: opened.edit, part: restored.part });
     }
   };
+  const redoReady = !!redo && redo.project === current.id && redo.mix === doneVersion && redo.expected === current.project.head;
+  async function redoVersion() {
+    const store = useProjectStore.getState();
+    const latest = store.current;
+    const history = useUndoStore.getState();
+    if (!redoReady || !redo || !latest || latest.id !== current.id || latest.project.head !== redo.expected ||
+      latest.project.branchId !== current.project.branchId || (latest.project.branch ?? "main") !== activeBranch ||
+      history.undoing || lastStep(history.steps, current.id, activeBranch)?.id !== redo.previous ||
+      latest.project.editingPaused || restoring.current) return;
+    restoring.current = true;
+    setRedoError(false);
+    player.pause();
+    try {
+      await store.historyEdit(redo.version, "restore");
+      const loaded = useProjectStore.getState().current;
+      const restored = loaded?.project.head;
+      if (loaded?.id === current.id && loaded.project.branchId === current.project.branchId &&
+          (loaded.project.branch ?? "main") === activeBranch && restored && restored !== redo.expected &&
+          loaded.changes.some(c => c.fromVersion === redo.expected && (c.appliedVersion ?? c.toVersion) === restored)) {
+        recordUndo({ kind: "revision", projectId: current.id, branch: activeBranch,
+          branchId: current.project.branchId, version: restored });
+        takeUpLatest();
+      }
+      setRedo(undefined);
+    } catch { setRedoError(true); }
+    finally { restoring.current = false; }
+  }
   const workspaceKeys = workspaceActive && !covered;
   useUndoShortcut(workspaceKeys, current.id, undoKeys);
   const undoFoot = <UndoError projectId={current.id} />;
@@ -4332,7 +4378,7 @@ export function Workspace() {
   };
   const { askedSubject, askedTimeline } = questionAids(activeAskedTask, replyThread, askedInfo);
   const conversationAids = questionAids(conversationQuestion, conversation, conversationAskedInfo);
-  const composer = <WorkspaceComposer newRequestHint="Describe an edit or ask a question…" key={JSON.stringify([current.id, replyTo])} {...composerProps}
+  const composer = <WorkspaceComposer newRequestHint={productionText("Opisz zmianę lub zadaj pytanie", "Describe an edit or ask a question…")} key={JSON.stringify([current.id, replyTo])} {...composerProps}
     chipClock={chipClock}
     // The box names the cut or edit it talks to as its row does: the row that's open draws itself on the box's line.
     aimSlot={aimMatches && itemThread && aimedAt ? setAimHost : undefined}
@@ -4409,7 +4455,19 @@ export function Workspace() {
       : null)}
     {!queueByComposer && !notesMode && queueRows}
   </div>;
-  const reviewList = <ReviewRail projectId={current.id} queueHint={queueHint} store={rail} hidden={notesMode || !!conversation}
+  const compareSide = callCard && heard && !conflict ? listening?.side
+    : suggestCard ? side : editCard && beforeCut && cutKey ? appliedSide : undefined;
+  const compare = (target: "before" | "after") => {
+    if (!compareSide || target === compareSide || !workspaceKeys) return;
+    if (callCard) listenSide(target);
+    else if (suggestCard) setSide(target);
+    else chooseCutSide(target);
+  };
+  const reviewList = <ReviewRail controls={<HistoryControls key={doneVersion} projectId={current.id}
+    branch={activeBranch} side={compareSide} compare={compare}
+    disabled={!workspaceKeys || !!current.project.editingPaused || !!deciding}
+    undo={() => void undoKeys.current.undo()} redo={redoReady ? redoVersion : undefined}
+    previous={redo?.previous} error={redoError} />} projectId={current.id} queueHint={queueHint} store={rail} hidden={notesMode || !!conversation}
     firstResult={firstResult}
     sample={sampleChange && sampleDuration && cutDuration
       ? { changeId: sampleChange.id, before: sampleDuration, after: cutDuration } : undefined}
@@ -4454,27 +4512,31 @@ export function Workspace() {
       expandGrid();
     }
   }, [inGrid, transcript, chosenSource, reviewingEdit, listening, suggestion, activePendingSpot, activeQuestionSpot, openReplyRow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
   const [proposals, setProposals] = useState<HTMLDivElement | null>(null);
-  const [editingStage, setEditingStage] = useState(false);
   const [dockChat, setDockChat] = useState(false);
-  const dockComposer = dockChat && !inGrid && !conversation && !notesMode && !replyThread && !rewordingItem;
+  const requestBox = conversation ? <WorkspaceComposer key={draftThread} newEdit={false} conversation thread={conversation} selectedEdit={conversationTarget}
+                chipClock={chipClock}
+                promptSuggestion={promptSuggestion} transfer={transfer}
+                onOpenMarked={returnToMarked} onSendingAnswer={setSendingAnswer} pausedAt={pausedAt} onSent={() => setPausedAt(draftThread)}
+                targetTag={conversationQuestion ? "Answer" : undefined} onClearTarget={clearTarget}
+                askedTask={conversationQuestion ?? null} rewording={composerProps.rewording}
+                askedSubject={conversationAids.askedSubject} askedTimeline={conversationAids.askedTimeline}
+                onOpenAsked={conversationQuestion?.cutConflict?.range && pass ? () => replyToThread(conversation, conversationQuestion) : undefined} /> : composer;
   const [andyDock, setAndyDock] = useState<HTMLDivElement | null>(null);
   const sourcesRevision = useMemo(() => sourceRevision(media), [media]);
   const page = <>
     <main className="min-h-0 flex flex-1 flex-col" data-workspace="">
+      {!inGrid && <div className="production-menu" ref={setToolsHost} data-tauri-drag-region="deep" />}
       {!inGrid && <ProductionBar key={JSON.stringify([activeDevice, current.id, doneVersion])}
         proposals={conversation || panel || notesMode || !transcript ? null : proposals}
-        onEditingStage={setEditingStage} chatOpen={dockChat} toggleChat={setDockChat}
+        chatOpen={dockChat} toggleChat={setDockChat}
         chat={<>
-          <div className="andy-history">
+          {dockChat && <div className="andy-history">
             <strong>{productionText("Rozmowy projektu", "Project conversations")}</strong>
             {ordered.slice(-20).reverse().map(thread => <button key={thread.id} type="button"
               onClick={() => { setDockChat(false); openConversation(thread.id); }}>{thread.title}</button>)}
-          </div>
-          {dockComposer ? composer : <button type="button" onClick={() => {
-            setDockChat(false);
-            useUiStore.getState().focusComposer();
-          }}>{productionText("Wróć do bieżącej rozmowy", "Return to the current conversation")}</button>}
+          </div>}
         </>}
         dock={andyDock} projectName={current.project.name} branch={activeBranch} branchId={current.project.branchId}
         seek={seekWord} scope={JSON.stringify([activeDevice || "local", current.id, activeBranch])}
@@ -4511,7 +4573,7 @@ export function Workspace() {
           storageKey="scarlet.conversationsWidth"
           initialWidth={width => width * .3125} minWidth={SIMPLE_RAIL_MIN}
           reserve={transcript ? TRANSCRIPT_RAIL_MIN : 0}>
-          <SimpleHeader projectName={current.project.name} importing={importing} importProblem={notImported}
+          <SimpleHeader toolsHost={inGrid ? null : toolsHost} projectName={current.project.name} importing={importing} importProblem={notImported}
             threadInput={conversation ? conversationQuestion ? "answer" : "reply" : replyThread ? activeAskedTask ? "answer" : "reply" : undefined} menuSays={menuSays} toLearn={toLearn}
             transcript={transcript} escClosesTranscript={escClosesTranscript && !hasMarkedRange} setTranscript={setTranscript}
             setPanel={setPanel} openLearnings={() => { setLearnFocus(undefined); setPanel("learnings"); }}
@@ -4558,21 +4620,13 @@ export function Workspace() {
                   onClick={() => { openDraft(current.id, answerDraft); useUiStore.getState().focusComposer(); }}>
                   Answer “{pendingQuestion.question}”
                 </button>}
-              {conversation && <WorkspaceComposer key={draftThread} newEdit={false} conversation thread={conversation} selectedEdit={conversationTarget}
-                chipClock={chipClock}
-                promptSuggestion={promptSuggestion} transfer={transfer}
-                onOpenMarked={returnToMarked} onSendingAnswer={setSendingAnswer} pausedAt={pausedAt} onSent={() => setPausedAt(draftThread)}
-                targetTag={conversationQuestion ? "Answer" : undefined} onClearTarget={clearTarget}
-                askedTask={conversationQuestion ?? null} rewording={composerProps.rewording}
-                askedSubject={conversationAids.askedSubject} askedTimeline={conversationAids.askedTimeline}
-                onOpenAsked={conversationQuestion?.cutConflict?.range && pass ? () => replyToThread(conversation, conversationQuestion) : undefined} />}
             </ConversationPanel>
             {queueByComposer && !notesMode && queueRows}
             {/* The tag in the box shows where a message goes. This line says it for screen readers only. */}
             {!conversation && !rewordingItem && (replyThread || !aimMatches) && <div className="simple-target" role="status">
               <span>{aimLabel}</span>
             </div>}
-            {!conversation && !dockComposer && composer}
+            {inGrid && requestBox}
             {chatDropping && <div className="chat-drop-overlay" aria-hidden="true">
               <span>Attach to your message</span>
               <small>Images, sounds, video, or documents</small>
@@ -4632,10 +4686,15 @@ export function Workspace() {
             change={side === "after" && draftVersion && !appliedCut ? viewed : undefined} spot={shownPlace} approval={side === "after" && !!draftVersion && !appliedCut} playChange={reviewPlays}
             active={workspaceActive} onMedia={() => setPanel("media")} joined={joinedPlayer} />
         </Dropzone>}
-        {!inGrid && transcript && <TranscriptRail editingStage={editingStage} compact={false} paneKey={chosenSource?.id ?? doneVersion}
+        {!inGrid && transcript && <TranscriptRail compact={false} paneKey={chosenSource?.id ?? doneVersion}
           draft={previewTimeline} displayClock={displayClock} source={source} onSeek={seekWord} onAsk={askAbout} onClose={() => setTranscript(false)} />}
       </div>
-      {!inGrid && <div ref={setAndyDock} className="andy-dock" />}
+      {!inGrid && <div className="andy-dock">
+        <div ref={setAndyDock} className="andy-panels" />
+        <div className="andy-composer" {...dockDropProps} data-media-drop={rewordingItem ? "disabled" : "chat"}>
+          {requestBox}
+        </div>
+      </div>}
     </main>
     {panel === "media" && <MediaDrawer uploads={uploads} notice={local ? undefined : notice} openId={notesMode ? chosenSource!.id : undefined}
       onPlay={id => previewSource(id, true)} onClose={() => setPanel(null)} />}
@@ -4644,4 +4703,28 @@ export function Workspace() {
   return <ReviewRailContext.Provider value={rail}><AimHostContext.Provider value={aimHost}><EditHoverContext.Provider value={hoveredEdit}><TimestampClockContext.Provider value={timestampClock}>
       {page}
     </TimestampClockContext.Provider></EditHoverContext.Provider></AimHostContext.Provider></ReviewRailContext.Provider>;
+}
+
+function HistoryControls({ projectId, branch, side, compare, disabled, undo, redo, previous, error }: {
+  projectId: string; branch: string; side?: "before" | "after"; compare(side: "before" | "after"): void;
+  disabled: boolean; undo(): void; redo?: () => Promise<void>; previous?: number; error: boolean;
+}) {
+  const step = useUndoStore(state => lastStep(state.steps, projectId, branch));
+  const pending = useUndoStore(state => state.undoing !== undefined);
+  const [saving, save] = useState(false);
+  const locked = disabled || pending || saving;
+  return <section className="version-compare" aria-label={productionText("Przed i po", "Before and after")}>
+    <div>{(["before", "after"] as const).map(value => <button key={value} type="button" disabled={!side || locked}
+      aria-pressed={side === value} onClick={() => compare(value)}>
+      {value === "before" ? productionText("Przed", "Before") : productionText("Po", "After")}
+    </button>)}</div>
+    {!side && <small>{productionText("Otwórz zmianę z podglądem, aby porównać.", "Open an edit with a preview to compare.")}</small>}
+    <div>
+      <button type="button" disabled={locked || !step} title={step?.name} onClick={undo}>↶ {productionText("Cofnij", "Undo")}</button>
+      <button type="button" disabled={locked || !redo || step?.id !== previous}
+        title={productionText("Przywróć cofniętą wersję filmu", "Restore the undone video version")}
+        onClick={() => { if (redo) { save(true); void redo().finally(() => save(false)); } }}>↷ {productionText("Ponów", "Redo")}</button>
+    </div>
+    {error && <span role="alert">{productionText("Nie przywrócono wersji. Sprawdź historię.", "Could not restore the version. Check history.")}</span>}
+  </section>;
 }

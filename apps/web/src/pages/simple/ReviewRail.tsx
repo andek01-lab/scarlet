@@ -1,3 +1,4 @@
+import { uiText } from "../../lib/language";
 import { ConversationButton, editConversation, finishListEntrances, WorkingStep, useConversationListRef, type ConversationList, type ConversationRow } from "./Conversations";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Task, Thread } from "@scarlet/shared";
@@ -116,7 +117,7 @@ function WorkingRowPoster({ task, activeTaskId, chat, outcome, working, resolve 
   return <ReviewPoster src={resolve(task, inspectedMediaId)} chat={chat} outcome={outcome} working={working} />;
 }
 
-export function ReviewRail({ conversations, projectId, queueHint, store, sample, firstResult, open, onOpen, selected, spotlightRows, quietWorking = false, onStopWorking, onHover, hidden = false }: {
+export function ReviewRail({ controls, conversations, projectId, queueHint, store, sample, firstResult, open, onOpen, selected, spotlightRows, quietWorking = false, onStopWorking, onHover, hidden = false }: {
   projectId: string;
   conversations: ConversationList;
   queueHint?: (taskId: string) => string | undefined;
@@ -126,6 +127,7 @@ export function ReviewRail({ conversations, projectId, queueHint, store, sample,
   /** The new editor’s first finished request on their own footage. */
   firstResult?: Thread;
   open: { working: boolean; done: boolean };
+  controls?: React.ReactNode;
   onOpen(section: "working" | "done", open: boolean): void;
   /** What is open on the card, so its row is kept in view. */
   selected?: string;
@@ -493,9 +495,10 @@ export function ReviewRail({ conversations, projectId, queueHint, store, sample,
   const section = (name: string, key: "working" | "done", count: number) => {
     const shown = (key === "done" ? doneOpen : open.working) && count > 0;
     return <>
-      <button type="button" className={count ? "review-sec" : "review-sec is-none"} aria-expanded={shown} disabled={!count}
+      <button type="button" data-rail-section={key} className={count ? "review-sec" : "review-sec is-none"} aria-expanded={shown} disabled={!count}
         onClick={letGo(key === "done" && !shown ? openDone : () => onOpen(key, !shown))}>
-        {sectionLabel(name, count, key === "working" && !shown ? workingBump : undefined)}
+        {sectionLabel(controls ? key === "working" ? uiText("Postęp AI", "AI progress") :
+          uiText("Historia zmian", "Change history") : name, count, key === "working" && !shown ? workingBump : undefined)}
         <Icon name="chevron" size={10} />
       </button>
       <div className="review-sec-body" data-section={key} role="group" aria-label={name} hidden={!shown}>
@@ -509,6 +512,7 @@ export function ReviewRail({ conversations, projectId, queueHint, store, sample,
     row.editRef?.changeId === sample.changeId && row.editRef.beforeCut && row.open && !row.rejected &&
     row.at > 0 && row.at < sample.after - 1);
   return <aside ref={host} id="simple-review-rail" className="review-rail" aria-label="Edit lists" aria-busy={reading === "loading"} hidden={hidden}>
+    {controls}
     <h2 className={need ? "review-sec" : "review-sec is-none"}>
       {sectionLabel("Needs review", need)}
     </h2>

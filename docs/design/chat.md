@@ -53,3 +53,7 @@ Shot suggestions use the B-roll label in both languages. Show the description in
 ## Production workspace (January 1, 2027)
 
 Keep the expandable Andy AI panel below every production stage. The project and mix, profile and stage stay visible when collapsed. Andy handles dialogue suggestions, B-roll and shot queries. The task history follows the mix across stages. Open project conversations for general editing requests, preserving the current thread and composer. Choosing proposals leaves the video intact until the editor explicitly applies the selection and confirms in the native dialog.
+
+## January 1, 2027 · 08E FIX-01
+
+Keep the Andy AI composer across the bottom of every production stage. Changing stages preserves the draft and conversation.

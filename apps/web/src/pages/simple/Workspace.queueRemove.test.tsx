@@ -181,7 +181,7 @@ describe("the × on a queued request", () => {
     await act(async () => {});
 
     const rows = () => [...env.container.querySelectorAll<HTMLButtonElement>('.review-sec-body[aria-label="Working"] ol > li > button')];
-    expect([...env.container.querySelectorAll(".review-sec")].map(b => b.textContent)).toContain("Working4");
+    expect([...env.container.querySelectorAll(".review-sec")].map(b => b.textContent)).toContain("Postęp AI4");
     expect(rows().map(r => r.querySelector(".simple-edit-words")?.firstChild?.textContent)).toEqual([
       "Add scrolling text to every graphic",
       "Make the slide-outs smoother",

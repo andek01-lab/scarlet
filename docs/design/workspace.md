@@ -49,3 +49,7 @@ Manual mode keeps the workspace available without starting Andy work. Switching 
 ## Production workspace (January 1, 2027)
 
 Keep the seven-stage menu above the editor. Show the selected stage, production profile, ready sources, manual and Andy tasks, and a direct action. Keep the existing resizable rails, player and timeline. Finishing links to captions, picture, transitions and chat. Review opens the video and records opening and ending, framing, captions and sound checks for this version only. The existing export sheet owns the output settings and native destination picker.
+
+## January 1, 2027 · 08E FIX-01
+
+Keep Import, Prepare, Analyse, Edit and Export. Place Before/After on the left, the player in the centre and the transcript on the right, with the timeline above the persistent conversation. Finish in Edit and check the video in Export.

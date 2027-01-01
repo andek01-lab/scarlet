@@ -156,7 +156,7 @@ const waitingCount = () => {
 let part: ColumnPart = "Needs review";
 const showPart = async (next: ColumnPart) => {
   part = next;
-  const toggle = [...editsColumn().querySelectorAll<HTMLButtonElement>(".review-sec")].find(b => b.querySelector("span")?.textContent?.startsWith(next));
+  const toggle = [...editsColumn().querySelectorAll<HTMLButtonElement>(".review-sec")].find(b => b.dataset.railSection === next.toLowerCase());
   if (toggle?.getAttribute("aria-expanded") === "false") await click(toggle);
 };
 /** Opens a queued or working request's conversation panel from Working (so QueueInChat is mounted inside it). */
@@ -5604,13 +5604,13 @@ const modelButton = () => container.querySelector<HTMLButtonElement>(".simple-to
 /** What hovering the menu's button says. */
 const moreTitle = () => moreButton().querySelector<HTMLElement>(".simple-more")!.title;
 
-it("keeps Back, the model selector, a compact Media icon and ⋯ in the chat header, and holds the project name, Export and project tools in ⋯", async () => {
+it("keeps Back in the rail, project tools at the top and project settings in Editing", async () => {
   await show();
   const header = container.querySelector<HTMLElement>(".simple-rail .simple-header")!;
   const back = header.querySelector<HTMLAnchorElement>('a[href="/"]');
   expect(back?.getAttribute("aria-label")).toBe("Projects");
   expect(header.querySelector("h1")).toBeNull();
-  const tools = header.querySelector(".simple-tools")!;
+  const tools = container.querySelector(".production-menu .simple-tools")!;
   expect([...tools.querySelectorAll(":scope > button, :scope > div > button")].map(b => b.getAttribute("aria-label") || b.textContent?.trim()))
     .toEqual(["Project usage", modelButton().getAttribute("aria-label") || modelButton().textContent?.trim(), "Media", "More"]);
   expect(mediaButton().title).toBe("Media");
@@ -5622,7 +5622,7 @@ it("keeps Back, the model selector, a compact Media icon and ⋯ in the chat hea
   expect(moreButton().getAttribute("aria-description")).toBeNull();
   await openMenu();
   expect(container.querySelector('[role="menu"] .simple-menu-project')?.textContent).toBe(data.project.name);
-  expect(menuItems()).toEqual(["Export", "Learnings", "Transcript", "Transitions", "Project settings", `App settings${shortKeyLabel(OPEN_SETTINGS_BINDING)}`, "−", "100%", "+", "Updates"]);
+  expect(menuItems()).toEqual(["Export", "Learnings", "Transcript", "Transitions", `App settings${shortKeyLabel(OPEN_SETTINGS_BINDING)}`, "−", "100%", "+", "Updates"]);
   expect(container.querySelector('[role="menu"] .menu-dot')).toBeNull();
   await click(menuItem("Transitions"));
   expect(container.querySelector('[role="dialog"][aria-label="Transitions"]')).not.toBeNull();
@@ -5638,7 +5638,8 @@ it("keeps Back, the model selector, a compact Media icon and ⋯ in the chat hea
   await openMenu();
   expect(menuItem("Updates").title).toBe("Check for Scarlet updates");
   expect(menuItem("Updates").getAttribute("href")).toBe("/settings#updates");
-  await click(menuItem("Project settings"));
+  await click(container.querySelectorAll(".production-steps button")[3]!);
+  await click(container.querySelector(".production-stage [data-project-settings]")!);
   expect(useUiStore.getState().projectSettingsOpen).toBe(true);
   useUiStore.getState().setProjectSettingsOpen(false);
 });
@@ -6157,7 +6158,7 @@ it("keeps a new video’s preparation visible in the activity pill when a backgr
   expect(activityPill()?.textContent).toBe("Caching71%");
 });
 
-const problemsButton = () => container.querySelector<HTMLButtonElement>('.simple-header button[aria-label="Computer problems"]');
+const problemsButton = () => container.querySelector<HTMLButtonElement>('.production-menu button[aria-label="Computer problems"]');
 const problemsPanel = () => container.querySelector<HTMLElement>('[role="dialog"][aria-label="Computer problems"]');
 
 it("filters short memory dips and keeps a separate problems button steady through brief recoveries", async ({ onTestFinished }) => {
@@ -11610,7 +11611,7 @@ it("lights the row of the call Scarlet's question is about in the column of edit
 });
 
 /** The heading of Working or Done at the column's foot, which opens and folds its rows. */
-const columnPart = (name: "Working" | "Done") => [...editsColumn().querySelectorAll<HTMLButtonElement>(".review-sec")].find(b => b.querySelector("span")?.textContent === name)!;
+const columnPart = (name: "Working" | "Done") => [...editsColumn().querySelectorAll<HTMLButtonElement>(".review-sec")].find(b => b.dataset.railSection === name.toLowerCase())!;
 it("shows the sample edits on first open and remembers folding them", async () => {
   const db = buildDb(true);
   const sample = db.tasks.find(t => t.id === "task_chat_direct")!;
@@ -11931,10 +11932,15 @@ it("reopens a cut's card with Keep and Revise when ⌘Z immediately takes back R
     land("ver_back");
     return "ver_back";
   });
-  const historyEdit = vi.fn(async () => {
+  const historyEdit = vi.fn(async (version: string, action: string) => {
     listed.mockRestore();
     listed = cutList();
-    land("ver_cut_again");
+    const next = action === "revert" ? "ver_cut_again" : "ver_redone";
+    const current = useProjectStore.getState().current!;
+    const receipt = { ...current.changes[0]!, id: next, appliedVersion: next, toVersion: next,
+      fromVersion: current.project.head!, revertsVersion: action === "revert" ? version : undefined };
+    useProjectStore.setState({ current: { ...current, changes: [...current.changes, receipt] } });
+    land(next);
   });
   useProjectStore.setState({ createTask: vi.fn(), rejectEdits: rejectEdits as never, historyEdit: historyEdit as never });
   await show();
@@ -11952,6 +11958,13 @@ it("reopens a cut's card with Keep and Revise when ⌘Z immediately takes back R
   expect(historyEdit.mock.calls).toEqual([["ver_back", "revert"]]);
   expect([openTitle(), container.querySelector('.cut-transport > .edit-card[aria-label="Rejected edit"]'), !!editPanel() && !!buttonIn(editPanel()!, "Keep")])
     .toEqual(["captions", null, true]);
+  const redo = () => container.querySelectorAll<HTMLButtonElement>(".version-compare button")[3]!;
+  expect(redo().disabled).toBe(false);
+  await click(redo());
+  expect(historyEdit.mock.calls[1]).toEqual(["ver_back", "restore"]);
+  expect(redo().disabled).toBe(true);
+  await click(redo());
+  expect(historyEdit).toHaveBeenCalledTimes(2);
 });
 
 /** A request whose two edits are flagged, with the captions sent back and that revision stopped to ask the editor something. */
@@ -12357,7 +12370,7 @@ it("closes the card and keeps Done folded after deciding the last waiting call",
   await showFolded();
   await act(async () => {});
 
-  const doneToggle = () => [...editsColumn().querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")].find(b => b.textContent?.startsWith("Done"))!;
+  const doneToggle = () => [...editsColumn().querySelectorAll<HTMLButtonElement>(".review-rail-foot .review-sec")].find(b => b.dataset.railSection === "done")!;
   const doneBody = () => editsColumn().querySelector<HTMLElement>('.review-sec-body[aria-label="Done"]')!;
   expect(columnRows("Needs review").map(columnWords)).toEqual(["wrap", "Breath before the price.", "The corrected image-input take belongs here."]);
   expect(doneToggle().getAttribute("aria-expanded")).toBe("false");
