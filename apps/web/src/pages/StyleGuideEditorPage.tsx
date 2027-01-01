@@ -39,7 +39,11 @@ import { StyleStage } from "./style-guide/StyleStage";
 import { useStyleSoundPlayer } from "./style-guide/stageAudio";
 import "../simple.css";
 
+import { uiText as localize } from "../lib/language";
+import type { ProjectStyle } from "./projectStyle";
+
 interface EditorLocationState {
+  projectStyle?: ProjectStyle;
   initialFiles?: Array<File | { path: string }>;
   importedFrom?: string;
 }
@@ -501,6 +505,28 @@ export function StyleGuideEditorPage() {
     guide?.sounds.length ||
     guide?.colorLook,
   );
+  const snapshot = (location.state as EditorLocationState | null)?.projectStyle;
+  const saveProjectStyle = async () => {
+    if (!snapshot || making || guide || beingMade.current || stagedFiles.length) return;
+    setAskErr(null);
+    setSending(true);
+    try {
+      const request = create({
+        name: slugifyStyleGuideName(name) || uniqueSlug("project-style", library), isDefault,
+        captionStyle: snapshot.captionStyle, transitions: snapshot.transitions, colorLook: snapshot.colorLook,
+      });
+      beingMade.current = request.catch(() => null);
+      const saved = await request;
+      createdHere.current = saved.id;
+      openMade(saved.id);
+    } catch (e) {
+      setAskErr(errorMessage(e));
+    } finally {
+      beingMade.current = null;
+      setSending(false);
+    }
+  };
+
   const canSend = Boolean(ask.trim() || stagedFiles.length > 0);
 
   return (
@@ -565,6 +591,16 @@ export function StyleGuideEditorPage() {
           <div className="simple-chat" ref={threadRef}>
             {!isNew && !loaded ? <Loading label="Loading conversation…" /> : edits.length === 0 && (
               <div className="style-guide-chat-empty">
+                {isNew && !guide && <div>
+                  <button type="button" className="btn-primary"
+                    disabled={!snapshot || !Object.keys(snapshot).length || making || !!stagedFiles.length}
+                    onClick={() => void saveProjectStyle()}>
+                    {localize("Na podstawie bieżącego projektu", "From current project")}
+                  </button>
+                  <p>{!snapshot ? localize("Otwórz style z Montażu.", "Open styles from Editing.")
+                    : !Object.keys(snapshot).length ? localize("Projekt nie ma ustawień stylu do zapisania.", "No reusable style settings in this project.")
+                    : localize("Zapisz dostępne ustawienia napisów, przejść i koloru bez nagrań i cięć.", "Save available caption, transition and color settings without footage or cuts.")}</p>
+                </div>}
                 <p>
                   {hasGuideContent
                     ? "This style is ready to use across your projects. Ask Scarlet to adjust anything or render a visual preview, or drop a file anywhere."

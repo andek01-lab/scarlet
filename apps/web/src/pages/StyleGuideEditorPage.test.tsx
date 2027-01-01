@@ -880,3 +880,17 @@ it.each(["sending its first message", "importing a style file"])("stays where th
     expect(onStylePage(el).box.value).toBe(what.startsWith("sending") ? "" : "Bold editorial captions");
   });
 });
+
+it("saves the project style from the gallery with no message or attachment", async () => {
+  const engine = engineWithOneStyle();
+  await showEditor("/settings/styles", async (el, router) => {
+    const projectStyle = { captionStyle: { fontSize: 0.07 } };
+    await act(async () => { await router.navigate("/settings/styles", { state: { projectStyle } }); });
+    await act(async () => el.querySelector<HTMLAnchorElement>('a[href="/settings/styles/new"]')!.click());
+    const fromProject = [...el.querySelectorAll("button")].find(b => b.textContent === "Na podstawie bieżącego projektu");
+    expect(fromProject?.disabled).toBe(false);
+    await act(async () => fromProject!.click());
+    expect(engine.create).toHaveBeenCalledWith({ name: "project-style", isDefault: false, ...projectStyle });
+    expect(router.state.location.pathname).toBe("/settings/styles/sg_one");
+  });
+});

@@ -23,3 +23,7 @@ Automatic post-edit final review passes are off by default; instead, Scarlet ask
 ## January 1, 2027 · 08E FIX-01
 
 Show Before/After with Undo and Redo above review, AI progress and change history. Only redo a version change while its undo still matches the current video.
+
+## January 1, 2027 · 08E FIX-02
+
+In Editing show two project thumbnails and small Undo and Redo arrows. Keep completed clip history out of sight. Decisions and review cards still use the existing review actions.

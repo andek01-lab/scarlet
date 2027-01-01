@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
+import { projectStyle } from "../projectStyle";
 import { timelineDuration } from "@scarlet/timeline";
 import { clock } from "../../lib/format";
 import { AndyReview } from "../../components/transcript/AndyReview";
 import { profileNames, ProfileSettings } from "./ProfileSettings";
 import { ids, preferences, presets, profileKey, recommend, type Id, type Plan } from "./profiles";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useExportStatus, useExportWarning } from "../../components/review/ExportMenuItem";
 import { uiText as t } from "../../lib/language";
 import { useLocalText } from "../../lib/localChoice";
@@ -43,7 +44,9 @@ const labels = {
 };
 type Action = keyof typeof labels;
 type Props = Inputs & { pauseAnalysis: boolean } & Omit<Facts, "exported" | "exporting" | "interrupted"> & {
-  proposals: HTMLDivElement | null;
+  onEditing?: (editing: boolean) => void;
+  activity?: React.ReactNode;
+  proposals?: HTMLDivElement | null;
   chatOpen: boolean; toggleChat: (open: boolean) => void; chat: React.ReactNode;
   dock: HTMLDivElement | null; projectName: string; branch: string; branchId?: string;
   seek: (time: number) => void;
@@ -55,7 +58,7 @@ function mark(value: string | null): Decision | undefined {
   return value === "done" || value === "skip" ? value : undefined;
 }
 
-export function ProductionBar({ proposals, chatOpen, toggleChat, chat, dock, projectName, branch, branchId, seek, media, timeline, source, projectId, pauseAnalysis, scope, version, sources, inSource, onAction, ...facts }: Props) {
+export function ProductionBar({ onEditing, activity, chatOpen, toggleChat, chat, dock, projectName, branch, branchId, seek, media, timeline, source, projectId, pauseAnalysis, scope, version, sources, inSource, onAction, ...facts }: Props) {
   const key = "scarlet.production.v1/" + scope;
   const [mode, setMode] = useLocalText(key + "/mode");
   const [analysis, setAnalysis] = useLocalText(key + "/analysis/" + sources + "/" + (source?.id ?? version));
@@ -87,7 +90,12 @@ export function ProductionBar({ proposals, chatOpen, toggleChat, chat, dock, pro
   const [open, show] = useState<"settings" | null>(null);
   const [chosen, select] = useState<Tab>();
   const next = tabFor(suggested, facts.pending);
-  const current = chosen ?? next;
+  // A background export should update its status without replacing the open editing workspace.
+  const [keepEditing, keep] = useState(false);
+  const current = chosen ?? (keepEditing && next === "export" && facts.film ? "edit" : next);
+  useEffect(() => keep(current === "edit"), [current]);
+  const style = useMemo(() => timeline && current === "edit" ? projectStyle(timeline) : undefined, [timeline, current]);
+  useEffect(() => onEditing?.(current === "edit"), [current, onEditing]);
   const [checks, saveChecks] = useLocalText(key + "/quality/" + version);
   const quality = [t("Początek i koniec", "Opening and ending"), t("Kadr i proporcje", "Framing and aspect"),
     t("Czytelność napisów", "Caption readability"), t("Dźwięk i synchronizacja", "Audio and sync")];
@@ -159,6 +167,7 @@ export function ProductionBar({ proposals, chatOpen, toggleChat, chat, dock, pro
     <div className="andy-title">
       <button type="button" aria-expanded={expanded && !chatOpen} onClick={() => expanded && !chatOpen ? expand(false) : openAndy()}>
         {expanded ? "⌄" : "⌃"} Andy AI</button>
+      {activity}
       <span>{projectName} · {branch} · {profile} · {names[current]}</span>
       <button type="button" aria-expanded={chatOpen} onClick={() => {
         if (chatOpen) { toggleChat(false); expand(false); }
@@ -171,7 +180,7 @@ export function ProductionBar({ proposals, chatOpen, toggleChat, chat, dock, pro
         {pauseAnalysis ? t("Wróć do aktywnej wersji lokalnej.", "Return to the active local version.") : run.message}
         <button type="button" onClick={() => onAction(inSource ? "film" : "media")}>{inSource ? labels.film : labels.media}</button>
       </div>}
-      <AndyReview resultsHost={chosen === "edit" && expanded && !chatOpen && canEdit && run.words.length ? proposals : null}
+      <AndyReview
         dock={{ stage: current, profile: id ?? "default", history: key + "/andy/" + (branchId ?? branch),
           describe: describeTask }}
         words={pauseAnalysis || !run.local ? [] : run.words} seek={seek} format={clock}
@@ -228,7 +237,7 @@ export function ProductionBar({ proposals, chatOpen, toggleChat, chat, dock, pro
         </div>}
         {stage === "edit" && <div className="production-actions">
           <button type="button" data-project-settings="" onClick={() => onAction("project")}>{labels.project}</button>
-          <Link className="simple-link" to="/settings/styles">{t("Zapisz lub wybierz styl", "Save or choose a style")}</Link>
+          <Link className="simple-link" to="/settings/styles" state={style ? { projectStyle: style } : undefined}>{t("Zapisz lub wybierz styl", "Save or choose a style")}</Link>
           {film && <>
           <button type="button" onClick={() => onAction("export")}>{t("Napisy", "Captions")}</button>
           {ai && <button type="button" onClick={() => onAction("learnings")}>{labels.learnings}</button>}

@@ -1703,6 +1703,7 @@ describe("the workspace and its column of edits", () => {
       useProjectStore.setState({ createTask: create as never });
       update();
       await act(async () => root.render(<MemoryRouter><SimpleWorkspace /></MemoryRouter>));
+      await act(async () => container.querySelector<HTMLButtonElement>('.project-activity[aria-expanded="false"]')?.click());
       expect(panel().hidden).toBe(true);
       expect(container.querySelector(review)?.textContent).toBe(question + "New reply");
       expect(container.querySelector(review + " .is-need")).toBeNull();
@@ -2259,9 +2260,19 @@ describe("the workspace and its column of edits", () => {
     const send = () => press(shown(".composer-send")[0]);
     const tag = () => shown(".composer-aim-line")[0]?.textContent ?? "";
     const files = () => shown(".composer-files")[0]?.textContent ?? "";
-    const openCard = (edit = "Captions") => press(shown("button.simple-edit").find(b => b.textContent!.includes(edit)));
+    const revealActivity = async () => {
+      const toggle = container.querySelector<HTMLButtonElement>('.project-activity[aria-expanded="false"]');
+      if (toggle) await press(toggle);
+    };
+    const openCard = async (edit = "Captions") => {
+      await revealActivity();
+      await press(shown("button.simple-edit").find(b => b.textContent!.includes(edit)));
+    };
     // An edit Scarlet is at work on, or asks about, has its line among the conversations.
-    const openChat = (edit = "Captions") => press(shown(`.edit-conversation button[aria-label*="${edit}"]`)[0] ?? shown(".conversation-row")[0]);
+    const openChat = async (edit = "Captions") => {
+      await revealActivity();
+      await press(shown(`.edit-conversation button[aria-label*="${edit}"]`)[0] ?? shown(".conversation-row")[0]);
+    };
     const back = () => press(container.querySelector<HTMLElement>(".simple-header .conversation-back"));
     const change = (id: string, extra: Partial<Task>) => act(async () => useProjectStore.setState(s => ({ current: { ...s.current!,
       tasks: s.current!.tasks.map(t => t.id === id ? { ...t, ...extra } : t) } })));
@@ -2308,6 +2319,7 @@ describe("the workspace and its column of edits", () => {
     it.each([["R", false], ["the card’s Revise", false], ["R", true]] as const)(
       "revises a suggestion opened from its conversation with %s (another request asking something: %s)", async (how, asking) => {
         await open(ideas(), ...asking ? [asks({ context: {} })] : []);
+        await revealActivity();
         await press(shown(".conversation-row").find(r => r.textContent!.includes("titles")));
         await press(panel().querySelector<HTMLElement>(".simple-suggest"));
         if (how === "R") await key("r");

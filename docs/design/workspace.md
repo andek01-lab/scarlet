@@ -53,3 +53,7 @@ Keep the seven-stage menu above the editor. Show the selected stage, production 
 ## January 1, 2027 · 08E FIX-01
 
 Keep Import, Prepare, Analyse, Edit and Export. Place Before/After on the left, the player in the centre and the transcript on the right, with the timeline above the persistent conversation. Finish in Edit and check the video in Export.
+
+## January 1, 2027 · 08E FIX-02
+
+In Editing the left column compares the whole video with its previous version. The current version stays marked when the other one is previewed. After undo the restored video is current and the redo target is available for comparison.

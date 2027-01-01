@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { SettingsSectionActions } from "./SettingsSectionActions";
 import type { StyleGuideRecord } from "@scarlet/shared";
 import { BUILTIN_STYLE_GUIDES, builtinStyleGuideByName, type BuiltinStyleGuide } from "../lib/builtinStyleGuides";
@@ -57,6 +57,7 @@ function StyleActions({ guide }: { guide: StyleGuideRecord }) {
 }
 
 export function StyleGuidesPage() {
+  const { state } = useLocation();
   const navigate = useNavigate();
   const stillOpen = useStillOpen();
   const styleGuides = useStyleGuidesStore(s => s.styleGuides);
@@ -174,7 +175,7 @@ export function StyleGuidesPage() {
           <button type="button" className="btn-ghost" disabled={importing} onClick={() => void pickFile()}>
             <Icon name="upload" size={12} /> {importing ? "Importing…" : "Import file"}
           </button>
-          <Link className="btn-primary" to="/settings/styles/new">
+          <Link className="btn-primary" to="/settings/styles/new" state={state?.projectStyle ? { projectStyle: state.projectStyle } : undefined}>
             <Icon name="plus" size={12} /> New style
           </Link>
         </SettingsSectionActions>

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { uiText } from "../../lib/language";
 import { ConversationButton, editConversation, finishListEntrances, WorkingStep, useConversationListRef, type ConversationList, type ConversationRow } from "./Conversations";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -117,7 +118,7 @@ function WorkingRowPoster({ task, activeTaskId, chat, outcome, working, resolve 
   return <ReviewPoster src={resolve(task, inspectedMediaId)} chat={chat} outcome={outcome} working={working} />;
 }
 
-export function ReviewRail({ controls, conversations, projectId, queueHint, store, sample, firstResult, open, onOpen, selected, spotlightRows, quietWorking = false, onStopWorking, onHover, hidden = false }: {
+export function ReviewRail({ activityHost, controls, conversations, projectId, queueHint, store, sample, firstResult, open, onOpen, selected, spotlightRows, quietWorking = false, onStopWorking, onHover, hidden = false }: {
   projectId: string;
   conversations: ConversationList;
   queueHint?: (taskId: string) => string | undefined;
@@ -127,6 +128,7 @@ export function ReviewRail({ controls, conversations, projectId, queueHint, stor
   /** The new editor’s first finished request on their own footage. */
   firstResult?: Thread;
   open: { working: boolean; done: boolean };
+  activityHost?: HTMLElement | null;
   controls?: React.ReactNode;
   onOpen(section: "working" | "done", open: boolean): void;
   /** What is open on the card, so its row is kept in view. */
@@ -511,8 +513,8 @@ export function ReviewRail({ controls, conversations, projectId, queueHint, stor
   const example = sample && doneInTimelineOrder(sections).find(row =>
     row.editRef?.changeId === sample.changeId && row.editRef.beforeCut && row.open && !row.rejected &&
     row.at > 0 && row.at < sample.after - 1);
-  return <aside ref={host} id="simple-review-rail" className="review-rail" aria-label="Edit lists" aria-busy={reading === "loading"} hidden={hidden}>
-    {controls}
+  const lists = <aside ref={host} id="simple-review-rail" className="review-rail" aria-label="Edit lists" aria-busy={reading === "loading"} hidden={hidden}>
+    {!activityHost && controls}
     <h2 className={need ? "review-sec" : "review-sec is-none"}>
       {sectionLabel("Needs review", need)}
     </h2>
@@ -545,4 +547,5 @@ export function ReviewRail({ controls, conversations, projectId, queueHint, stor
       {section("Done", "done", done)}
     </div>
   </aside>;
+  return activityHost ? <>{controls}{createPortal(lists, activityHost)}</> : lists;
 }

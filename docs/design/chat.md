@@ -57,3 +57,7 @@ Keep the expandable Andy AI panel below every production stage. The project and 
 ## January 1, 2027 · 08E FIX-01
 
 Keep the Andy AI composer across the bottom of every production stage. Changing stages preserves the draft and conversation.
+
+## January 1, 2027 · 08E FIX-02
+
+In Editing, show AI progress, decisions and the open conversation in the bottom dock. Keep the composer available.

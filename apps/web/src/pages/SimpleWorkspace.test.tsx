@@ -12781,3 +12781,27 @@ it("rebuilds only the next Done comparisons ahead of playback, even with a full 
   await act(async () => finishRead?.());
   expect(vi.mocked(api.timeline).mock.calls.some(([, version]) => version === "v_stale")).toBe(false);
 });
+
+it("previews the parent and current whole video without changing the saved version", async () => {
+  const parent = "ver_previous_video";
+  const head = data.project.head;
+  const previous = { ...data.timeline!, version: parent, parent: null };
+  useProjectStore.setState({ current: { ...data, timeline: { ...data.timeline!, parent } } });
+  const read = vi.spyOn(api, "timeline").mockResolvedValue({ timeline: previous });
+  const preview = vi.spyOn(watch, "CutPreview");
+  await show();
+  await click(container.querySelectorAll(".production-steps button")[3]!);
+  const versions = () => container.querySelectorAll<HTMLButtonElement>("#simple-chat .project-version");
+  expect(versions()).toHaveLength(2);
+  expect(container.querySelector("#simple-chat .review-rail")).toBeNull();
+  expect(versions()[1]!.querySelector("strong")).not.toBeNull();
+  expect(versions()[0]!.querySelector("img")?.src).toContain(parent);
+  expect(read.mock.calls.some(([, id]) => id === parent)).toBe(false);
+  await click(versions()[0]!);
+  expect(preview.mock.calls.at(-1)?.[0].draftVersion).toBe(parent);
+  expect(versions()[0]!.getAttribute("aria-pressed")).toBe("true");
+  expect(versions()[1]!.querySelector("strong")).not.toBeNull();
+  await click(versions()[1]!);
+  expect(preview.mock.calls.at(-1)?.[0].draftVersion).toBeUndefined();
+  expect(useProjectStore.getState().current!.project.head).toBe(head);
+});

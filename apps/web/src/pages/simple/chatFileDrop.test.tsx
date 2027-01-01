@@ -89,8 +89,9 @@ it("routes chat drops to message attachments and stage drops to project media", 
   const thread = container.querySelector<HTMLElement>(".simple-thread")!;
   const chatArea = container.querySelector<HTMLElement>(".simple-chat")!;
   const stage = container.querySelector<HTMLElement>(".workspace-stage")!;
-  expect(fileDropZone(chatArea)).toBe(thread);
-  expect(fileDropZone(container.querySelector(".review-rail"))).toBe(thread);
+  const dock = container.querySelector(".andy-dock")!;
+  expect(fileDropZone(chatArea)).toBe(dock);
+  expect(fileDropZone(container.querySelector(".review-rail"))).toBe(container.querySelector(".andy-dock"));
   expect(fileDropZone(stage)).toBe(stage);
   // The rest of the workspace hands its drops to Media, as the stage does; the chat and the stage stay their own zones.
   expect(fileDropZone(container.querySelector(".simple-header"))).toBe(container.querySelector(".edit-workspace"));
@@ -98,7 +99,7 @@ it("routes chat drops to message attachments and stage drops to project media", 
   // Dragging over the chat conversation shows the chat overlay and keeps the stage unobscured (with a quiet hint).
   under.mockReturnValue(chatArea);
   await act(async () => { fire({ type: "enter", paths: ["/Users/me/logo.png", "/Users/me/whoosh.mp3"], position: { x: 100, y: 200 } } as Drop); });
-  expect(thread.querySelector(".chat-drop-overlay")?.textContent).toContain("Attach to your message");
+  expect(dock.querySelector(".chat-drop-overlay")?.textContent).toContain("Attach to your message");
   expect(stage.querySelector(".drop-zone-hint")?.textContent).toContain("Drop here to add to media");
 
   // Dropping onto the chat conversation attaches both image and audio to the message, without adding to media or opening Media drawer.
@@ -117,7 +118,7 @@ it("routes chat drops to message attachments and stage drops to project media", 
   // Dragging over the video stage highlights only the stage and keeps chat visible with a quiet attach hint.
   under.mockReturnValue(stage);
   await act(async () => { fire({ type: "enter", paths: ["/Users/me/clip.mov"], position: { x: 900, y: 300 } } as Drop); });
-  expect(thread.querySelector(".chat-drop-overlay")).toBeNull();
+  expect(dock.querySelector(".chat-drop-overlay")).toBeNull();
   expect(thread.querySelector(".drop-zone-hint")?.textContent).toContain("Drop in chat to attach");
   expect(dropTargets.get(stage)).toBeDefined();
 

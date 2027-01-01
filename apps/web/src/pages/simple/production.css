@@ -120,3 +120,29 @@
 .andy-chat:empty { display:none; }
 .andy-panels .andy-chat:not(:empty) { flex-shrink:0; }
 .andy-panels .andy-content { min-height:0; }
+
+[data-workspace] .version-compare.project-versions {
+  flex:1; min-height:0; display:grid; grid-template-rows:repeat(2,minmax(78px,1fr)) auto;
+  align-items:stretch; overflow:auto; gap:9px; padding:10px; border:0;
+}
+.project-versions button.project-version {
+  position:relative; display:flex; flex-direction:column; gap:6px; min-height:0;
+  border:1px solid #393d44; background:#14161a; padding:8px; border-radius:9px;
+}
+.project-versions .project-version span { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.project-versions .project-version strong { color:#82e8bf; font-size:11px; }
+.project-versions .project-version img { width:100%; min-height:0; flex:1; background:#090a0c; object-fit:contain; border-radius:5px; }
+.project-versions .project-version time { position:absolute; bottom:14px; right:14px; padding:1px 5px; border-radius:3px; color:white; background:#000c; }
+.project-versions button.project-version[aria-pressed=true] { border-color:#83caff; background:#1c3041; color:white; box-shadow:inset 0 0 0 1px #83caff; }
+.project-versions .project-version small { margin:auto; }
+.project-versions div { justify-content:center; gap:8px; }
+.project-versions div button { flex:none; padding:1px 10px; font-size:17px; }
+.andy-title button.project-activity { color:#91ceff; }
+.project-activity-body:not([hidden]) { flex:0 1 auto; min-height:54px; max-height:18vh; overflow:auto; padding-inline:12px; }
+.project-activity-body .review-rail:not([hidden]) { display:flex; flex-direction:column; height:auto; max-height:18vh; }
+.project-activity-body [data-rail-section=done], .project-activity-body [data-section=done] { display:none; }
+.andy-dock:has(.project-activity-body:not([hidden])) .andy-panels { flex-shrink:0; max-height:12vh; overflow:auto; }
+
+.project-activity-body #conversation-panel:not([hidden]) { display:flex; flex-direction:column; height:18vh; }
+.project-activity-body .simple-chat { flex:1; min-height:0; overflow-y:auto; }
+[data-workspace] .andy-dock { position:relative; }

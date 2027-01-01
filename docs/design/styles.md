@@ -11,3 +11,7 @@ The style chat uses the same dictation controls as [project chat](chat.md), alon
 ## January 1, 2027 · 08E FIX-01
 
 Open the existing style library from Edit to save or reuse a project style.
+
+## January 1, 2027 · 08E FIX-02
+
+Open New style from the project gallery link to save reusable caption settings, built-in transitions and a shared grade. Omit media, file paths, masks and individual edits.

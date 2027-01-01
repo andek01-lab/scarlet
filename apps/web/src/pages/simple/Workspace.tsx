@@ -1,9 +1,10 @@
+import { createPortal } from "react-dom";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ConversationPanel, indexThreadsByRun, onOtherVersion, rowsOnCut, useAnswerVisibility, useConversations, type ConversationRow } from "./Conversations";
-import { cutFrameUrl, timelineFrameUrl } from "../../components/review/thumbs";
+import { cutFrameUrl, timelineFrameUrl, versionFrameUrl } from "../../components/review/thumbs";
 import { ProjectDeskContext } from "../../components/shell/ProjectDeskContext";
 import { ChatRail } from "../../components/shell/ChatRail";
 import { appliedReviewChange, makeTimeMap, planPlaybackSegments, timelineDuration, type Change, type CutAssessment, type Note, type TimeRange } from "@scarlet/timeline";
@@ -190,7 +191,7 @@ export function Workspace() {
   const { over: chatDropping, dropProps: chatDropProps } = useFileDropTarget(
     paths => attachFiles(current.id, paths.map(path => ({ path }))),
   );
-  const { dropProps: dockDropProps } = useFileDropTarget(
+  const { over: dockDropping, dropProps: dockDropProps } = useFileDropTarget(
     paths => attachFiles(current.id, paths.map(path => ({ path }))),
   );
   const addPathsToMedia = (paths: string[]) => { void uploads.startPaths(paths); setPanel("media"); };
@@ -3718,13 +3719,28 @@ export function Workspace() {
     wasRewording.current = rewordingOn;
     if (was && !rewordingOn) settleAim.current("moved");
   }, [rewordingOn]);
-  const previewVersion = appliedCut
+  const [editingTab, setEditingTab] = useState(false);
+  const [activityHost, setActivityHost] = useState<HTMLDivElement | null>(null);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [inspect, setInspect] = useState<string>();
+  const comparing = editingTab && !expandGrid;
+  const live = timeline?.version === current.project.head ? timeline : undefined;
+  const lastUndo = useUndoStore(s => lastStep(s.steps, current.id, activeBranch)?.id);
+  const undone = redoReady && redo.previous === lastUndo;
+  const otherId = comparing && live ? (undone ? redo.version : live.parent ?? undefined) : undefined;
+  const comparisonKey = JSON.stringify([current.id, doneVersion, live?.version, otherId]);
+  const inspecting = inspect === comparisonKey && !source && !focus && !reviewId && !listenedTo && !draftVersion && !appliedCut && !callView && !pinnedCallVersion;
+  const other = useReviewTimeline(current.id, inspecting ? otherId : undefined);
+  const historical = inspecting ? other.timeline : undefined;
+  useEffect(() => { if (!inspecting) setInspect(undefined); }, [inspecting, comparisonKey]);
+  useEffect(() => { if (!comparing) setActivityOpen(false); }, [comparing]);
+  const previewVersion = historical?.version ?? (appliedCut
     ? (afterFallback ? (afterSource?.version === head ? undefined : afterSource?.version) : beforeCut!.version)
-    : callView ? callView.version : pinnedCallVersion ?? draftVersion;
+    : callView ? callView.version : pinnedCallVersion ?? draftVersion);
   // The player is on the working cut's own clock: nothing open that plays another version or a clip.
-  const onWorkingClock = !source && !draftVersion && (!appliedCut || (afterFallback && afterSource?.version === head)) && !listening;
+  const onWorkingClock = !historical && !source && !draftVersion && (!appliedCut || (afterFallback && afterSource?.version === head)) && !listening;
   const playbackScope: PlaybackScope = source ? "source"
-    : draftVersion ? "draft"
+    : draftVersion || historical ? "draft"
     : !onWorkingClock ? "review"
     : reviewingEdit || activeQuestionSpot ? "working-review"
     : "working";
@@ -3797,9 +3813,9 @@ export function Workspace() {
     // Replying to the open cut keeps it open: the time is on the working video, drawn on the earlier version.
     seekFromMessage.current?.(displayClock ? (displayClock.toView(time, usePlayerStore.getState().time) ?? time) : time);
   }, [replyTo, source, cutKey, callView, pinnedCallVersion, threadTimeline, displayClock]);
-  const previewTimeline = appliedCut
+  const previewTimeline = historical ?? (appliedCut
     ? (afterFallback ? (afterSource?.version === head ? undefined : afterTimeline) : beforeTimeline)
-    : callView ? callView.timeline : pinnedCallVersion ? callTimeline : draft;
+    : callView ? callView.timeline : pinnedCallVersion ? callTimeline : draft);
   const workingTimeline = timeline?.version === head ? timeline : undefined;
   const useWorkingMessageClock = !replyTo && !source && (!!cutKey || !!callView || !!pinnedCallVersion);
   const messageTimeline = displayClock ? displayWorkingTimeline : useWorkingMessageClock ? workingTimeline : previewVersion ? previewTimeline : workingTimeline;
@@ -4463,7 +4479,38 @@ export function Workspace() {
     else if (suggestCard) setSide(target);
     else chooseCutSide(target);
   };
-  const reviewList = <ReviewRail controls={<HistoryControls key={doneVersion} projectId={current.id}
+  const projectViews = comparing ? [undone, !undone].map(isLive => {
+    const item = isLive ? live : other.timeline;
+    const version = isLive ? live?.version : otherId;
+    const duration = item && timelineDuration(item);
+    return {
+      current: !!version && isLive, selected: !!version && version === playerVersion && !source,
+      image: version && (duration || !item)
+        ? timelineFrameUrl(versionFrameUrl(current.id, version, current.project.settings, 0, false)) : undefined,
+      duration, available: !!version,
+      open: () => {
+        if (!version || !workspaceKeys || deciding) return;
+        closeReview();
+        closeEdit();
+        backToVideo();
+        setInspect(isLive ? undefined : comparisonKey);
+        player.seek(0, true);
+      },
+    };
+  }) : undefined;
+  const threadPanel = <ConversationPanel thread={conversation}
+              close={closeConversation}
+              cancelReword={composerProps.rewording?.onCancel}
+              yieldEscape={covered || suggestionOverConversation || hasMarkedRange || (!!activeQuestionSpot && activeQuestionSpot.threadId === conversation?.id)}>
+              {chatContent}
+              {conversation && pendingQuestion && writingFollowUp && !rewordingItem &&
+                <button type="button" className="conversation-pending simple-link" disabled={speaking} title={pendingQuestion.question ?? undefined}
+                  onClick={() => { openDraft(current.id, answerDraft); useUiStore.getState().focusComposer(); }}>
+                  Answer “{pendingQuestion.question}”
+                </button>}
+            </ConversationPanel>;
+  const reviewList = <ReviewRail activityHost={comparing ? activityHost : null} controls={notesMode ? null : <HistoryControls
+    views={projectViews} retry={other.error ? other.retry : undefined} loading={inspecting && !!otherId && !other.timeline && !other.error} key={doneVersion} projectId={current.id}
     branch={activeBranch} side={compareSide} compare={compare}
     disabled={!workspaceKeys || !!current.project.editingPaused || !!deciding}
     undo={() => void undoKeys.current.undo()} redo={redoReady ? redoVersion : undefined}
@@ -4513,7 +4560,6 @@ export function Workspace() {
     }
   }, [inGrid, transcript, chosenSource, reviewingEdit, listening, suggestion, activePendingSpot, activeQuestionSpot, openReplyRow]); // eslint-disable-line react-hooks/exhaustive-deps
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
-  const [proposals, setProposals] = useState<HTMLDivElement | null>(null);
   const [dockChat, setDockChat] = useState(false);
   const requestBox = conversation ? <WorkspaceComposer key={draftThread} newEdit={false} conversation thread={conversation} selectedEdit={conversationTarget}
                 chipClock={chipClock}
@@ -4528,8 +4574,12 @@ export function Workspace() {
   const page = <>
     <main className="min-h-0 flex flex-1 flex-col" data-workspace="">
       {!inGrid && <div className="production-menu" ref={setToolsHost} data-tauri-drag-region="deep" />}
-      {!inGrid && <ProductionBar key={JSON.stringify([activeDevice, current.id, doneVersion])}
-        proposals={conversation || panel || notesMode || !transcript ? null : proposals}
+      {!inGrid && <ProductionBar onEditing={setEditingTab}
+        activity={comparing && <button className="project-activity" type="button" aria-expanded={activityOpen}
+          onClick={() => { if (conversation) closeConversation(); setActivityOpen(!!conversation || !activityOpen); setDockChat(false); }}>
+          {productionText("Postęp AI i decyzje", "AI progress and decisions")} · {editing || queued.length
+            ? productionText("W toku", "In progress") : railView.sections.you.length || productionText("Gotowe", "Done")}
+        </button>} key={JSON.stringify([activeDevice, current.id, doneVersion])}
         chatOpen={dockChat} toggleChat={setDockChat}
         chat={<>
           {dockChat && <div className="andy-history">
@@ -4542,7 +4592,7 @@ export function Workspace() {
         seek={seekWord} scope={JSON.stringify([activeDevice || "local", current.id, activeBranch])}
         version={head ?? ""} sources={sourcesRevision} media={media} projectId={current.id}
         timeline={timeline?.version === current.project.head ? timeline : null} source={source ?? undefined}
-        pauseAnalysis={!!draftVersion || !!current.project.editingPaused || covered || !!activeDevice}
+        pauseAnalysis={!!historical || !!draftVersion || !!current.project.editingPaused || covered || !!activeDevice}
         files={media.length} ready={media.filter(m => (m.status ?? "ready") === "ready").length}
         importing={importing > 0} issue={!!notImported || media.some(m => m.status === "failed")}
         film={hasCut} inSource={!!notesMode} working={!!editing || !!queued.length}
@@ -4592,7 +4642,6 @@ export function Workspace() {
               }
               return true;
             }} />
-          <div className="production-proposals" ref={setProposals} />
           {sampleTask && !notesMode && <SampleProjectStart key={current.id} notice={notice} local={local}
             firstProject={projectListReady && projectListCount === 1} />}
           {panel === "learnings" && <LearningsPanel focus={learnFocus} onOpenDecision={openDecision} onClose={() => { setPanel(null); setLearnFocus(undefined); }} />}
@@ -4610,17 +4659,7 @@ export function Workspace() {
               onRemove={note => void useProjectStore.getState().dismissNote(current.id, note.id).catch(() => {})} />}
             {!notesMode && current.reviewStatus !== "loading" && (reviewNotice ?? (current.headError && reviewError(current.headError)))}
             {reviewList}
-            <ConversationPanel thread={conversation}
-              close={closeConversation}
-              cancelReword={composerProps.rewording?.onCancel}
-              yieldEscape={covered || suggestionOverConversation || hasMarkedRange || (!!activeQuestionSpot && activeQuestionSpot.threadId === conversation?.id)}>
-              {chatContent}
-              {conversation && pendingQuestion && writingFollowUp && !rewordingItem &&
-                <button type="button" className="conversation-pending simple-link" disabled={speaking} title={pendingQuestion.question ?? undefined}
-                  onClick={() => { openDraft(current.id, answerDraft); useUiStore.getState().focusComposer(); }}>
-                  Answer “{pendingQuestion.question}”
-                </button>}
-            </ConversationPanel>
+            {comparing && activityHost ? createPortal(threadPanel, activityHost) : threadPanel}
             {queueByComposer && !notesMode && queueRows}
             {/* The tag in the box shows where a message goes. This line says it for screen readers only. */}
             {!conversation && !rewordingItem && (replyThread || !aimMatches) && <div className="simple-target" role="status">
@@ -4689,9 +4728,11 @@ export function Workspace() {
         {!inGrid && transcript && <TranscriptRail compact={false} paneKey={chosenSource?.id ?? doneVersion}
           draft={previewTimeline} displayClock={displayClock} source={source} onSeek={seekWord} onAsk={askAbout} onClose={() => setTranscript(false)} />}
       </div>
-      {!inGrid && <div className="andy-dock">
+      {!inGrid && <div className="andy-dock" {...dockDropProps} data-media-drop={rewordingItem ? "disabled" : "chat"}>
+        {dockDropping && <div className="chat-drop-overlay" aria-hidden="true">Attach to your message</div>}
         <div ref={setAndyDock} className="andy-panels" />
-        <div className="andy-composer" {...dockDropProps} data-media-drop={rewordingItem ? "disabled" : "chat"}>
+        <div ref={setActivityHost} className="project-activity-body" hidden={!comparing || (!activityOpen && !conversation)} />
+        <div className="andy-composer">
           {requestBox}
         </div>
       </div>}
@@ -4705,7 +4746,9 @@ export function Workspace() {
     </TimestampClockContext.Provider></EditHoverContext.Provider></AimHostContext.Provider></ReviewRailContext.Provider>;
 }
 
-function HistoryControls({ projectId, branch, side, compare, disabled, undo, redo, previous, error }: {
+function HistoryControls({ views, retry, loading, projectId, branch, side, compare, disabled, undo, redo, previous, error }: {
+  views?: { current: boolean; selected: boolean; image?: string; duration?: number | null; available: boolean; open(): void }[];
+  retry?: () => void; loading: boolean;
   projectId: string; branch: string; side?: "before" | "after"; compare(side: "before" | "after"): void;
   disabled: boolean; undo(): void; redo?: () => Promise<void>; previous?: number; error: boolean;
 }) {
@@ -4713,6 +4756,24 @@ function HistoryControls({ projectId, branch, side, compare, disabled, undo, red
   const pending = useUndoStore(state => state.undoing !== undefined);
   const [saving, save] = useState(false);
   const locked = disabled || pending || saving;
+  if (views) return <section className="version-compare project-versions" aria-label={productionText("Wersje projektu", "Project versions")}>
+    {views.map((view, index) => <button key={index} type="button" className="project-version"
+      disabled={locked || !view.available} aria-pressed={view.selected} onClick={view.open}>
+      <span>{index ? productionText("Po zmianie", "After change") : productionText("Przed zmianą", "Before change")}
+        {view.current && <strong>{productionText("Aktualna", "Current")}</strong>}</span>
+      {view.image ? <img src={view.image} alt="" /> : <small>{view.available ? productionText("Pusta wersja", "Empty version")
+        : loading ? productionText("Wczytywanie…", "Loading…") : productionText("Brak wersji", "No version")}</small>}
+      {!!view.duration && <time>{clockLabel(view.duration)}</time>}
+    </button>)}
+    <div>
+      {loading && <span role="status">{productionText("Wczytywanie…", "Loading…")}</span>}
+      <button type="button" aria-label={productionText("Cofnij", "Undo")} title={step?.name} disabled={locked || !step} onClick={undo}>↶</button>
+      <button type="button" aria-label={productionText("Ponów", "Redo")} disabled={locked || !redo || step?.id !== previous}
+        onClick={() => { if (redo) { save(true); void redo().finally(() => save(false)); } }}>↷</button>
+      {retry && <button type="button" onClick={retry}>{productionText("Wczytaj ponownie", "Retry loading")}</button>}
+    </div>
+    {error && <span role="alert">{productionText("Nie przywrócono wersji.", "Could not restore version.")}</span>}
+  </section>;
   return <section className="version-compare" aria-label={productionText("Przed i po", "Before and after")}>
     <div>{(["before", "after"] as const).map(value => <button key={value} type="button" disabled={!side || locked}
       aria-pressed={side === value} onClick={() => compare(value)}>
