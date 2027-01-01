@@ -1,9 +1,10 @@
 import { createPortal } from "react-dom";
 import { useLocalText } from "../../lib/localChoice";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { action, plan, type Item, type Target } from "./andyPlan";
-import { activeDevice, localRequest } from "../../lib/client";
+import { AndyHistory } from "./AndyHistory";
+import { activeDevice } from "../../lib/client";
 import type { MappedWord } from "../../lib/transcriptMap";
 import { active, reviewInput, reviewKey, startReview, stopReview, useReview } from "./analysisJobs";
 import { uiText } from "../../lib/language";
@@ -54,10 +55,7 @@ export function AndyReview({ target, words, seek, format, context, dock, results
   const [choices, choose] = useState<Record<number, boolean>>({});
   const [result, report] = useState("");
   const [saving, setSaving] = useState(false);
-  const [history, remember] = useState<{
-    origin: Target; after: string; expected: string; redo: boolean;
-  }>();
-  const moving = useRef(false);
+  const history = useContext(AndyHistory);
   const locked = useRef(false);
   const [query, setQuery] = useState("");
   const [choice, select] = useState<string>();
@@ -101,27 +99,6 @@ export function AndyReview({ target, words, seek, format, context, dock, results
   }, [dock, key, raw, entries, write]);
   function cancel() { void stopReview(key); }
 
-  const canMove = history && target && !activeDevice && history.origin.projectId === target.projectId &&
-    history.origin.branch === target.branch && history.origin.branchId === target.branchId &&
-    history.expected === target.version;
-  async function move() {
-    if (!canMove || activeDevice || !target || !history || moving.current || saving || busy) return;
-    moving.current = true;
-    setSaving(true);
-    try {
-      const version = history.redo ? history.after : history.origin.version;
-      const saved = await localRequest<{ project: { head: string } }>("POST",
-        "/projects/" + encodeURIComponent(target.projectId) + "/versions/" + encodeURIComponent(version) + "/restore",
-        { branch: target.branch, branchId: target.branchId, expectedHead: history.expected });
-      remember({ ...history, expected: saved.project.head, redo: !history.redo });
-    } catch {
-      report("Nie potwierdzono operacji. Sprawdź historię.");
-    } finally {
-      moving.current = false;
-      setSaving(false);
-    }
-  }
-
   const selected = review?.items.filter((item, i) => !item.sourceOnly && choices[i]) ?? [];
   const editable = words.length > 0 && target && !activeDevice && selectedKey === key && review?.status === "complete";
   async function applySelected() {
@@ -143,7 +120,8 @@ export function AndyReview({ target, words, seek, format, context, dock, results
       });
       if (!response.notApplied && response.change.state === "approved") {
         const after = response.change.appliedVersion ?? response.change.toVersion;
-        remember({ origin: target, after, expected: after, redo: false });
+        if (!after || after === target.version) throw new Error("Missing version");
+        history?.applied(target, after);
         report("Zapisano.");
       } else report("Nie potwierdzono zmian. Sprawdź historię i ponów analizę.");
     } catch (error) {
@@ -152,7 +130,9 @@ export function AndyReview({ target, words, seek, format, context, dock, results
         report("Anulowano. Nie zapisano zmian.");
         return;
       }
-      report(error === "mix_changed"
+      report(error === "invalid_source" || error === "missing_media"
+        ? uiText("Brak ujęcia lub jest ono za krótkie. Wybierz inne.", "Missing or too short a shot. Choose another.")
+        : error === "mix_changed"
         ? "Montaż zmienił się. Nic nie zapisano. Ponów analizę."
         : "Nie potwierdzono zapisu. Sprawdź historię i ponów analizę.");
     } finally {
@@ -184,7 +164,7 @@ export function AndyReview({ target, words, seek, format, context, dock, results
           <span className="block text-muted">{reasons[item.kind]}</span>
         </button>
         {editable && <div className="flex flex-wrap items-center gap-2 px-2">
-          <span>{action(item)} · {item.start.toFixed(3)}{item.kind !== "chapter" && item.kind !== "highlight" && item.kind !== "broll" && " – " + item.end.toFixed(3)} s</span>
+          <span>{action(item)} · {item.start.toFixed(3)}{item.kind !== "chapter" && item.kind !== "highlight" && " – " + item.end.toFixed(3)} s</span>
           {[true, false].map(value => <button key={String(value)} type="button" className="btn-quiet"
             disabled={locked.current || saving} aria-pressed={choices[index] === value}
             onClick={() => { choose({ ...choices, [index]: value }); report(""); }}>
@@ -243,8 +223,11 @@ export function AndyReview({ target, words, seek, format, context, dock, results
       <button type="button" className="btn-quiet" disabled={busy || saving || !words.length}
         onClick={() => start(true)}>{query.trim() ? "Szukaj" : "Zaproponuj B-roll"}</button>
     </div>}
-    {canMove && <button type="button" className="btn-quiet" disabled={saving || busy} onClick={move}>
-      {history.redo ? "Ponów" : "Cofnij"} zmiany Andy AI
+    {target && !activeDevice && history?.undo && <button type="button" className="btn-quiet" disabled={saving || busy} onClick={history.undo}>
+      {uiText("Cofnij zmianę Andy AI", "Undo Andy AI edit")}
+    </button>}
+    {target && !activeDevice && history?.redo && <button type="button" className="btn-quiet" disabled={saving || busy} onClick={history.redo}>
+      {uiText("Ponów zmianę Andy AI", "Redo Andy AI edit")}
     </button>}
     {result && <div role="status">{result}</div>}
     {resultsHost && results ? createPortal(<>

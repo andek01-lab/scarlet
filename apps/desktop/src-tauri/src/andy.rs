@@ -23,6 +23,9 @@ enum Operation {
     Cut { start: f64, end: f64 },
     #[serde(rename = "addMarker")]
     Mark { marker: Marker },
+    #[serde(rename = "insertBroll")]
+    Broll { id: String, #[serde(rename = "mediaId")] media: String,
+        #[serde(rename = "sourceTime")] source: f64, start: f64, end: f64 },
 }
 
 #[derive(Deserialize)]
@@ -51,7 +54,12 @@ struct Pending {
 }
 
 impl Plan {
+    #[cfg(test)]
     fn prepare(self, session: EngineStatus) -> Result<Pending, &'static str> {
+        self.prepare_with_project(session, &Value::Null)
+    }
+
+    fn prepare_with_project(self, session: EngineStatus, project: &Value) -> Result<Pending, &'static str> {
         if session.state != "ready" || session.token.as_deref().unwrap_or("").is_empty() || session.url.is_none() {
             return Err("session");
         }
@@ -66,10 +74,12 @@ impl Plan {
         let mut right = self.duration;
         let mut remaining = self.duration;
         let mut marks = std::collections::HashSet::new();
+        let mut overlays = Vec::new();
+        let mut last_end = 0.0;
         for op in self.ops {
             match op {
                 Operation::Cut { start, end } => {
-                    if !marks.is_empty() || !start.is_finite() || !end.is_finite() || start < 0.0 || start >= end || end > right {
+                    if !overlays.is_empty() || !marks.is_empty() || !start.is_finite() || !end.is_finite() || start < 0.0 || start >= end || end > right {
                         return Err("invalid_cut");
                     }
                     right = start;
@@ -77,6 +87,40 @@ impl Plan {
                     if remaining <= 1e-8 { return Err("empty"); }
                     preview.push(if en { format!("Cut {start}–{end} s from all tracks") } else { format!("Wytnij {start}–{end} s ze wszystkich ścieżek") });
                     ops.push(json!({"op":"rippleDelete","start":start,"end":end}));
+                }
+                Operation::Broll { id: clip_id, media, source, start, end } => {
+                    if !id(&clip_id) || !id(&media) || !marks.insert(clip_id.clone())
+                        || !start.is_finite() || !end.is_finite() || !source.is_finite()
+                        || start < last_end || start >= end || end > remaining + 1e-8 || source < 0.0 {
+                        return Err("invalid_broll");
+                    }
+                    let asset = project["media"].as_array().and_then(|items|
+                        items.iter().find(|m| m["id"] == media)).ok_or("missing_media")?;
+                    let length = asset["duration"].as_f64().ok_or("missing_media")?;
+                    if project["id"] != self.project_id || asset["kind"] != "video"
+                        || asset["missing"] == true || asset["status"] == "failed"
+                        || source >= length || length < end - start {
+                        return Err("invalid_source");
+                    }
+                    // Anchor near the suggested frame, shifting back at the end of a shot.
+                    let from = source.min(length - (end - start));
+                    let to = (from + (end - start)).min(length);
+                    let ratio = |v: &Value| -> Option<f64> {
+                        let r = v["width"].as_f64()? / v["height"].as_f64()?;
+                        (r.is_finite() && r > 0.0).then_some(r)
+                    };
+                    let r = ratio(asset).ok_or("invalid_source")? /
+                        ratio(&project["settings"]).ok_or("invalid_format")?;
+                    let scale = r.max(1.0 / r);
+                    let name = asset["name"].as_str().filter(|n| visible(n)).unwrap_or(&media);
+                    preview.push(if en {
+                        format!("B-roll · {name} [{media}] {from:.3}–{to:.3} s → {start:.3}–{end:.3} s · fill, muted")
+                    } else {
+                        format!("B-roll · {name} [{media}] {from:.3}–{to:.3} s → {start:.3}–{end:.3} s · wypełnienie, bez dźwięku")
+                    });
+                    overlays.push(json!({"id":clip_id,"kind":"media","mediaId":media,"sourceIn":from,
+                        "sourceOut":to,"timelineIn":start,"volume":0,"transform":{"scale":scale}}));
+                    last_end = end;
                 }
                 Operation::Mark { marker: m } => {
                     if !m.time.is_finite() || m.time < 0.0 || m.time >= remaining || m.resolved
@@ -92,6 +136,10 @@ impl Plan {
                     ops.push(json!({"op":"addMarker","marker":{"id":m.id,"time":m.time,"kind":m.kind,"text":m.text,"resolved":false}}));
                 }
             }
+        }
+        if let Some(first) = overlays.first() {
+            let track = format!("broll_{}", first["id"].as_str().ok_or("invalid_broll")?);
+            ops.push(json!({"op":"addTrack","track":{"id":track,"name":"B-roll","kind":"video","clips":overlays}}));
         }
         let mut body = json!({"branch":self.branch,"fromVersion":self.from_version,
             "description":format!("Andy AI · {} ({})", if en { "selected changes" } else { "wybrane zmiany" }, ops.len()), "ops":ops});
@@ -128,7 +176,16 @@ pub async fn andy_apply(window: WebviewWindow, state: State<'_, AppState>, plan:
     if window.label() != "main" { return Err("window".into()); }
     static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = BUSY.try_lock().map_err(|_| "busy")?;
-    let pending = plan.prepare(state.engine.status())?;
+    let session = state.engine.status();
+    let mut project = Value::Null;
+    if plan.ops.iter().any(|op| matches!(op, Operation::Broll { .. })) {
+        if !id(&plan.project_id) || session.state != "ready" { return Err("invalid_plan".into()); }
+        let api = Api::new(session.url.as_deref().ok_or("session")?,session.token.as_deref().ok_or("session")?);
+        let mut data: Value = api.get(&format!("/projects/{}", plan.project_id)).await.map_err(|e| e.code)?;
+        project = data["project"].take();
+        if project["head"] != plan.from_version { return Err("mix_changed".into()); }
+    }
+    let pending = plan.prepare_with_project(session, &project)?;
     for (i, page) in pending.preview.iter().enumerate() {
         let last = i + 1 == pending.preview.len();
         let title = format!("Andy AI · {} / {}", i+1, pending.preview.len());
@@ -190,6 +247,30 @@ mod tests {
         assert_eq!(sent.body["ops"],json!([{"op":"rippleDelete","start":1.0,"end":2.0}]));
         assert_eq!(sent.body["autoApprove"],true);
         assert!(consent.take(&session()).is_err());
+    }
+    #[test]
+    fn broll_is_a_muted_overlay_with_bounded_source_and_no_ripple() {
+        let project = json!({"id":"p","settings":{"width":1920,"height":1080},
+            "media":[{"id":"m","kind":"video","duration":5,"width":1080,"height":1920}]});
+        let mut input = plan();
+        input["ops"][0] = json!({"op":"insertBroll","id":"c","mediaId":"m","start":1,"end":4,"sourceTime":4});
+        let check = |v: Value| serde_json::from_value::<Plan>(v).unwrap().prepare_with_project(session(), &project);
+        let pending = check(input.clone()).unwrap();
+        let op = &pending.body["ops"][0];
+        assert_eq!(op["op"], "addTrack");
+        let clip = &op["track"]["clips"][0];
+        assert_eq!(clip["volume"], 0);
+        assert_eq!(clip["sourceIn"], 2.0);
+        assert_eq!(clip["sourceOut"], 5.0);
+        assert_eq!(clip["timelineIn"], 1.0);
+        assert_eq!(pending.preview.len(), 1);
+        for (field, value) in [("mediaId",json!("unknown")),("start",json!(-1)),("end",json!(10)),("sourceTime",json!(5))] {
+            let mut bad = input.clone();
+            bad["ops"][0][field] = value;
+            assert!(check(bad).is_err());
+        }
+        input["ops"][0]["volume"] = json!(1);
+        assert!(prepare(input).is_err());
     }
     #[test]
     fn invalid_session_burns_grant() {

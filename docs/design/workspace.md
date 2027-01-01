@@ -57,3 +57,7 @@ Keep Import, Prepare, Analyse, Edit and Export. Place Before/After on the left, 
 ## January 1, 2027 · 08E FIX-02
 
 In Editing the left column compares the whole video with its previous version. The current version stays marked when the other one is previewed. After undo the restored video is current and the redo target is available for comparison.
+
+## January 1, 2027 · 08D FIX-01
+
+Use one session history for version changes made by hand and by Andy. Before and After still preview the whole video. Both sets of controls act on the same latest step.

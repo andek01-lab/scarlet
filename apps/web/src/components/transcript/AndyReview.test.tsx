@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { localRequest } from "../../lib/client";
 import type { MappedWord } from "../../lib/transcriptMap";
+import { AndyHistory } from "./AndyHistory";
 import { AndyReview, historyEntries } from "./AndyReview";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -59,19 +60,21 @@ it("shows progress and awaits confirmed cancellation", async () => {
 });
 
 const target = { projectId: "p", version: "v1", branch: "main", duration: 10 };
+const shared = { applied: vi.fn(), undo: vi.fn(), redo: vi.fn() };
 const show = (version: string) => act(async () => root.render(
-  <AndyReview words={words} seek={seek} format={String} target={{ ...target, version }} />));
+  <AndyHistory.Provider value={shared}>
+    <AndyReview words={words} seek={seek} format={String} target={{ ...target, version }} />
+  </AndyHistory.Provider>));
 const click = (label: string) => act(async () => {
   Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes(label))!.click();
 });
 
-it("only saves explicit choices once and guards undo and redo with the resulting head", async () => {
+it("records the confirmed version once and delegates both history buttons to the workspace", async () => {
   await show("v1");
   request.mockResolvedValueOnce({ status: "complete", items: [
     { kind: "repeat", text: "Woda", start: 2, end: 3 },
     { kind: "chapter", text: "Las", start: 4, end: 5 },
-  ] })
-    .mockResolvedValueOnce({ project: { head: "v3" } }).mockResolvedValueOnce({ project: { head: "v4" } });
+  ] });
   await click("Zaproponuj");
   native.mockResolvedValueOnce({ change: { state: "approved", toVersion: "v2" } });
   await click("Odrzuć");
@@ -87,12 +90,14 @@ it("only saves explicit choices once and guards undo and redo with the resulting
     projectId: "p", duration: 10, fromVersion: "v1", branch: "main", branchId: undefined,
     ops: [{ op: "rippleDelete", start: 2, end: 3 }],
   } });
+  expect(shared.applied).toHaveBeenCalledExactlyOnceWith(target, "v2");
   await show("v2");
   await click("Cofnij");
-  expect(request).toHaveBeenLastCalledWith("POST", "/projects/p/versions/v1/restore", expect.objectContaining({ expectedHead: "v2" }));
+  expect(shared.undo).toHaveBeenCalledTimes(1);
   await show("v3");
   await click("Ponów");
-  expect(request).toHaveBeenLastCalledWith("POST", "/projects/p/versions/v2/restore", expect.objectContaining({ expectedHead: "v3" }));
+  expect(shared.redo).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
 });
 
 it("discards the selection on a version change", async () => {

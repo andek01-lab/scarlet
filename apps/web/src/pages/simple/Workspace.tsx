@@ -92,6 +92,7 @@ import { AppliedEditCard, CallCard, RejectedEditCard, ReplyCard, SuggestionCard,
 import { useRevisionMotion } from "./useRevisionMotion";
 import { uiText as productionText } from "../../lib/language";
 import { sourceRevision } from "../../components/transcript/analysisJobs";
+import { AndyHistory } from "../../components/transcript/AndyHistory";
 import { ProductionBar } from "./ProductionBar";
 import { ReviewRail } from "./ReviewRail";
 import { guessExplicitThumbnail, guessWorkingThumbnail } from "./workingThumbnail";
@@ -2500,7 +2501,7 @@ export function Workspace() {
     listenCall(pass, call);
     await saving;
   };
-  const [redo, setRedo] = useState<{ project: string; mix: string; version: string; expected: string; previous?: number }>();
+  const [redo, setRedo] = useState<{ project: string; mix: string; version: string; expected: string; name?: string; previous?: number }>();
   const [redoError, setRedoError] = useState(false);
   const restoring = useRef(false);
   const undoKeys = useRef({ undo: async () => {} });
@@ -2535,7 +2536,7 @@ export function Workspace() {
       const expected = after?.project.head;
       const inverse = after?.changes.find(change => (change.appliedVersion ?? change.toVersion) === expected);
       setRedo(sameMix() && expected && headBefore && expected !== headBefore && inverse?.revertsVersion === headBefore && inverse.fromVersion === headBefore
-        ? { project: current.id, mix: doneVersion, version: headBefore, expected,
+        ? { project: current.id, mix: doneVersion, version: headBefore, expected, name: step.name,
           previous: lastStep(useUndoStore.getState().steps, current.id, activeBranch)?.id }
         : undefined);
     }
@@ -2591,7 +2592,7 @@ export function Workspace() {
           (loaded.project.branch ?? "main") === activeBranch && restored && restored !== redo.expected &&
           loaded.changes.some(c => c.fromVersion === redo.expected && (c.appliedVersion ?? c.toVersion) === restored)) {
         recordUndo({ kind: "revision", projectId: current.id, branch: activeBranch,
-          branchId: current.project.branchId, version: restored });
+          branchId: current.project.branchId, version: restored, name: redo.name });
         takeUpLatest();
       }
       setRedo(undefined);
@@ -3725,7 +3726,9 @@ export function Workspace() {
   const [inspect, setInspect] = useState<string>();
   const comparing = editingTab && !expandGrid;
   const live = timeline?.version === current.project.head ? timeline : undefined;
-  const lastUndo = useUndoStore(s => lastStep(s.steps, current.id, activeBranch)?.id);
+  const latestStep = useUndoStore(s => lastStep(s.steps, current.id, activeBranch));
+  const lastUndo = latestStep?.id;
+  const undoBusy = useUndoStore(s => s.undoing !== undefined);
   const undone = redoReady && redo.previous === lastUndo;
   const otherId = comparing && live ? (undone ? redo.version : live.parent ?? undefined) : undefined;
   const comparisonKey = JSON.stringify([current.id, doneVersion, live?.version, otherId]);
@@ -4742,7 +4745,18 @@ export function Workspace() {
     {panel === "export" && <ExportSheet hasCut={hasCut} initialRange={exportRange} onClose={() => { setPanel(null); setExportRange(undefined); }} />}
   </>;
   return <ReviewRailContext.Provider value={rail}><AimHostContext.Provider value={aimHost}><EditHoverContext.Provider value={hoveredEdit}><TimestampClockContext.Provider value={timestampClock}>
-      {page}
+      <AndyHistory.Provider value={{
+        applied: (target, version) => {
+          recordUndo({ kind: "revision", projectId: target.projectId, branch: target.branch,
+            branchId: target.branchId, version, name: "Andy AI" });
+          setRedo(undefined);
+          setInspect(undefined);
+        },
+        undo: workspaceKeys && !undoBusy && !deciding && !current.project.editingPaused && latestStep?.name === "Andy AI"
+          ? () => void undoKeys.current.undo() : undefined,
+        redo: workspaceKeys && !undoBusy && !deciding && !current.project.editingPaused && undone && redo.name === "Andy AI"
+          ? () => void redoVersion() : undefined,
+      }}>{page}</AndyHistory.Provider>
     </TimestampClockContext.Provider></EditHoverContext.Provider></AimHostContext.Provider></ReviewRailContext.Provider>;
 }
 

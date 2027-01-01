@@ -61,3 +61,7 @@ Keep the Andy AI composer across the bottom of every production stage. Changing 
 ## January 1, 2027 · 08E FIX-02
 
 In Editing, show AI progress, decisions and the open conversation in the bottom dock. Keep the composer available.
+
+## January 1, 2027 · 08D FIX-01
+
+Approving a B-roll suggestion places the selected video over the dialogue. The confirmation shows the file, source range, destination range and mute state. A source-only result cannot be applied.

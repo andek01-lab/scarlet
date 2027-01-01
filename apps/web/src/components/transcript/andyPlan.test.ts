@@ -27,8 +27,12 @@ it("fails closed on invalid, overlapping or destructive selections", () => {
   }
 });
 
-it("keeps B-roll as a labelled marker without cutting footage", () => {
-  expect(plan(target, [item(2, 4, "broll")]).ops).toMatchObject([
-    { op: "addMarker", marker: { time: 2, kind: "note", text: "B-roll · Test" } },
-  ]);
+it("inserts the selected source on the post-cut clock without a ripple or marker for B-roll", () => {
+  const shot = { ...item(4, 6, "broll"), mediaId: "shot", sourceTime: 9 };
+  const request = plan(target, [shot, item(1, 2)]);
+  expect(request.ops).toEqual([{ op: "rippleDelete", start: 1, end: 2 },
+    { op: "insertBroll", id: expect.any(String), mediaId: "shot", sourceTime: 9, start: 3, end: 5 }]);
+  for (const bad of [{ sourceOnly: true }, { mediaId: "" }, { sourceTime: NaN }, { sourceTime: -1 }]) {
+    expect(() => plan(target, [{ ...shot, ...bad }])).toThrow();
+  }
 });
