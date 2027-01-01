@@ -140,7 +140,8 @@
 .andy-title button.project-activity { color:#91ceff; }
 .project-activity-body:not([hidden]) { flex:0 1 auto; min-height:54px; max-height:18vh; overflow:auto; padding-inline:12px; }
 .project-activity-body .review-rail:not([hidden]) { display:flex; flex-direction:column; height:auto; max-height:18vh; }
-.project-activity-body [data-rail-section=done], .project-activity-body [data-section=done] { display:none; }
+/* Shared rail buttons use display:flex even when their section is collapsed. */
+.project-activity-body [data-rail-section=done], .project-activity-body [data-section=done] { display:none !important; }
 .andy-dock:has(.project-activity-body:not([hidden])) .andy-panels { flex-shrink:0; max-height:12vh; overflow:auto; }
 
 .project-activity-body #conversation-panel:not([hidden]) { display:flex; flex-direction:column; height:18vh; }
